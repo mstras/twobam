@@ -48,7 +48,7 @@ Open `http://your-server:8236`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TWOBAM_VERSION` | `0.3.2` | Image version to run (sample compose file only) |
+| `TWOBAM_VERSION` | `0.3.3` | Image version to run (sample compose file only) |
 | `TWOBAM_PORT` | `8236` | Port on the host |
 | `TWOBAM_PASSWORD` | none | One shared password for everyone. Set it if the game is reachable from the internet. |
 | `TWOBAM_DATA` | `./data` | Where games and cards are saved |

@@ -124,7 +124,6 @@ button.t{cursor:pointer;touch-action:manipulation}
 .rack .t.up{transform:translateY(-9px);box-shadow:0 0 0 3px var(--ink),0 calc(var(--w)*.09) 0 3px var(--ink)}
 .rack .t.hint{box-shadow:0 0 0 3px var(--coral),0 calc(var(--w)*.09) 0 3px var(--coral)}
 .rack .t.up.hint{box-shadow:0 0 0 3px var(--ink),0 calc(var(--w)*.09) 0 3px var(--ink)}
-.rack .spare::after{content:"";position:absolute;top:7%;right:9%;width:7px;height:7px;border-radius:50%;background:var(--coral)}
 .rack .recv{background:#FFF0C9}
 .lip{display:flex;justify-content:space-between;align-items:center;color:#fff;margin-top:-3px;padding:4px 14px 2px;font-weight:700;font-size:15px;position:relative;z-index:0}
 .lip .link{color:#fff;font-size:15px;min-height:32px;padding:2px 0}.lip :focus-visible{outline-color:#fff}
@@ -214,3 +213,10 @@ select{font:inherit;font-weight:650;color:inherit;min-height:44px;border:2px sol
 @media(min-width:1000px){.nar{display:none}.wid{display:inline}.withcard .opps{display:grid}.withcard .mid{display:flex}.withcard .dock{grid-column:2;grid-row:1/5}.dock .sheetcard{columns:auto}}
 .dock .count.quiet{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.rack .dragging{opacity:1}
 @media(min-width:760px) and (max-width:999px) and (min-height:900px){.table.withcard{grid-template-rows:auto auto minmax(0,1fr) minmax(0,1.7fr) auto}.withcard .opps{display:grid}.withcard .mid{display:flex}.withcard .dock{grid-row:4}.withcard .nar{display:none}.withcard .wid{display:inline}.withcard .wid{font-size:0}.withcard .wid::after{content:"Hide card";font-size:16px}}
+
+/* suggestion tags and the key to the markings */
+.tag-pass::after,.tag-discard::after{position:absolute;left:50%;top:-14px;transform:translateX(-50%);background:var(--coral-d);color:#fff;font:750 11.5px/16px "Hanken Grotesk",sans-serif;padding:0 6px;border-radius:5px;white-space:nowrap;z-index:2}
+.tag-pass::after{content:"Pass"}.tag-discard::after{content:"Discard"}.up.hint::after{display:none}
+.table .rack .tiles{row-gap:15px;padding-top:16px}
+.marks{list-style:none;padding:0;display:grid}.marks li{display:grid;grid-template-columns:104px 1fr;gap:14px;align-items:center;padding:12px 0;border-bottom:1.5px solid var(--line)}.marks .rack{display:flex;justify-content:center;padding-top:10px}.marks .t{--w:44px}.marks .set .t{--w:30px}.marks p{color:var(--soft)}
+@media(min-width:760px){.tag-pass::after,.tag-discard::after{font-size:13px;line-height:18px;top:-16px}.table .rack .tiles{padding-top:18px}}

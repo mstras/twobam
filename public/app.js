@@ -339,7 +339,7 @@ function moveTile(id, to) {
 }
 let drag = null, held = false, eatClick = false;
 document.addEventListener('pointerdown', e => {
-  const el = e.target.closest('.rack .t'); if (!el || e.button > 0 || drag) return;
+  const el = e.target.closest('.table .rack .t'); if (!el || e.button > 0 || drag) return;
   drag = { el, id: +el.dataset.id, x: e.clientX, y: e.clientY, pid: e.pointerId, on: false }; eatClick = false;
 });
 document.addEventListener('pointermove', e => {
@@ -369,11 +369,10 @@ document.addEventListener('pointerup', e => endDrag(e, true));
 document.addEventListener('pointercancel', e => endDrag(e, false));
 document.addEventListener('click', e => { if (eatClick) { eatClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
 document.addEventListener('keydown', e => {
-  const el = e.target.closest?.('.rack .t'); if (!el || !e.shiftKey || !/^Arrow(Left|Right)$/.test(e.key)) return;
+  const el = e.target.closest?.('.table .rack .t'); if (!el || !e.shiftKey || !/^Arrow(Left|Right)$/.test(e.key)) return;
   e.preventDefault(); const id = +el.dataset.id, at = rackIds().indexOf(id);
   moveTile(id, e.key === 'ArrowLeft' ? at - 1 : at + 2); render();
 });
-const goalUse = (g, c) => new Set(c.goal ? layout(card, c.goal, g.hand, g.exposures[V.you]).flatMap(x => x.slots).filter(s => s.id != null).map(s => s.id) : []);
 
 function goalCard(m, c, full) {
   const h = card.hands[m.v.hand], on = pin === m.v.hand;
@@ -429,11 +428,11 @@ function guide(g, c) {
 function game() {
   const g = V.game, c = coach(), you = V.you, on = guiding();
   const passing = (g.phase === 'charleston' || g.phase === 'courtesy') && !g.passed[you], mine = g.phase === 'turn' && g.turn === you;
-  const { ids, last } = sortHand(g, c), use = goalUse(g, c), pg = prev?.game;
+  const { ids, last } = sortHand(g, c), pg = prev?.game;
   const hintIds = on ? (passing ? c.pass : mine && !c.win && c.discard != null && !sel.length ? [c.discard] : []) : [];
   const fresh = id => (anim && pg && !pg.hand.includes(id) ? 'fresh' : '');
   const recv = g.phase !== 'turn' && g.phase !== 'call' ? g.received : [];
-  const handTile = id => tile(kindOf(id), { act: 'tile', data: { id }, pressed: sel.includes(id), cls: [sel.includes(id) ? 'up' : '', hintIds.includes(id) ? 'hint' : '', fresh(id), recv.includes(id) ? 'recv' : '', prefs.guide !== 'off' && c.goal && !use.has(id) ? 'spare' : ''].join(' ') });
+  const handTile = id => tile(kindOf(id), { act: 'tile', data: { id }, pressed: sel.includes(id), label: hintIds.includes(id) ? `${kindName(kindOf(id))}, suggested to ${passing ? 'pass' : 'discard'}` : undefined, cls: [sel.includes(id) ? 'up' : '', hintIds.includes(id) ? (passing ? 'hint tag-pass' : 'hint tag-discard') : '', fresh(id), recv.includes(id) ? 'recv' : ''].join(' ') });
   const opp = o => { const i = (you + o) % 4, s = V.seats[i]; const active = (g.phase === 'turn' && g.turn === i) || (g.phase === 'call' && g.call.by === i);
     return `<section class="opp seat${o}${active ? ' active' : ''}"><div class="who"><b>${esc(s.name)}</b><span>${s.here ? `${g.counts[i]} tiles` : 'Away'}</span></div><div class="exps">${g.exposures[i].map((e, x) => exposure(e, i, x, g.swaps)).join('')}</div></section>`; };
   const lastD = g.discards.at(-1), latest = lastD ? lastD.id : null;
@@ -488,9 +487,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').datase
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4200); }
 
 const TIPS = {
-  charleston: ['First, trade some tiles', 'This is the Charleston. You pass three tiles you don\'t need to the right, then across, then to the left, and get three back each time. Tiles with a small coral dot aren\'t part of your closest hand, so start with those. You can drag your tiles to arrange them any way you like.'],
+  charleston: ['First, trade some tiles', 'This is the Charleston. You pass three tiles you don\'t need to the right, then across, then to the left, and get three back each time. The guide puts a "Pass" tag on the three it finds least useful, but the choice is yours. You can drag your tiles to arrange them any way you like.'],
   courtesy: ['One last trade', 'You and the player across from you can swap up to three more tiles. If you pick different amounts, the smaller number is used.'],
-  turn: ['Your turn', 'You have 14 tiles now, so one has to go. Tap a tile to lift it, then press Discard. The guide marks the one it would let go.'],
+  turn: ['Your turn', 'You have 14 tiles now, so one has to go. Tap a tile to lift it, then press Discard. The guide puts a "Discard" tag on the one it would let go.'],
   call: ['You can take this tile', 'You already hold the rest of a set. Calling puts that set face up on the table, so it\'s fine to skip and wait. You can change its size until you discard. Nobody is timing you.'],
   swap: ['There\'s a joker up for grabs', 'A face-up set on the table has a joker in it, and you hold the real tile. Swap them before you discard. Jokers are almost always worth taking.'],
 };
@@ -505,12 +504,23 @@ function maybeTip() {
   store.set('tips', [...seen, key]);
   sheet(`<h2>${TIPS[key][0]}</h2><p>${TIPS[key][1]}</p><button class="btn main" data-act="close" autofocus>Got it</button>`);
 }
+const markingsHtml = () => {
+  const row = (t, name, text) => `<li><span class="rack">${t}</span><div><b>${name}</b><p>${text}</p></div></li>`;
+  return `<h2>What the markings mean</h2><ul class="marks">
+    ${row(tile(25, { cls: 'hint tag-pass' }), 'Pass tag', 'One of the three tiles the guide suggests passing. You can pass any others instead, except jokers.')}
+    ${row(tile(25, { cls: 'hint tag-discard' }), 'Discard tag', 'The tile the guide would let go on your turn.')}
+    ${row(tile(22, { cls: 'up' }), 'Lifted, with a dark outline', 'A tile you have picked. Tap it again to put it back.')}
+    ${row(tile(10, { cls: 'recv' }), 'Yellow tile', 'You just received it in a pass.')}
+    ${row(tile(23, { cls: 'ghost' }), 'Faded tile', 'You still need this one for the hand shown.')}
+    ${row(`<span class="set exp can">${tile(6)}${tile(6)}${tile(35)}</span>`, 'Red outline around a face-up set', 'You can swap your real tile for its joker on your turn. Tap the joker, or use the button.')}
+  </ul><button class="btn main" data-act="close">Got it</button>`;
+};
 const settingsHtml = () => `<h2>${V ? 'Menu' : 'Settings'}</h2><div class="set-list">
   <div><b>Guide</b>${seg('p-guide', prefs.guide, [['full', 'Always on'], ['ask', 'When I ask'], ['off', 'Off']])}</div>
   <div><b>Names on tiles</b>${seg('p-labels', prefs.labels, [['true', 'Show'], ['false', 'Hide']])}</div>
   <div><b>Sound</b>${seg('p-sound', prefs.sound, [['true', 'On'], ['false', 'Off']])}</div>
   ${V ? `<div><b>Offer me a call when</b>${seg('calls', V.calls, [['match', 'I hold the tile'], ['every', 'Any legal call'], ['helpful', 'It helps me']])}</div>` : ''}</div>
-  ${V ? `<h3>This table</h3>${tableOpts()}<p class="rule">Changes to the Charleston or the card start with the next hand.</p><div class="btns"><button class="btn" data-act="share">Invite someone</button><a class="btn" href="#">Home, keep this game</a><button class="btn danger" data-act="leave">Leave the table</button></div>` : `<label class="field">Your name<input data-name value="${esc(store.get('name', ''))}" maxlength="18"></label><div class="btns"><button class="btn" data-act="resettips">Show the first-time tips again</button></div>`}`;
+  ${V ? `<button class="btn" data-act="markings">What the markings mean</button><h3>This table</h3>${tableOpts()}<p class="rule">Changes to the Charleston or the card start with the next hand.</p><div class="btns"><button class="btn" data-act="share">Invite someone</button><a class="btn" href="#">Home, keep this game</a><button class="btn danger" data-act="leave">Leave the table</button></div>` : `<label class="field">Your name<input data-name value="${esc(store.get('name', ''))}" maxlength="18"></label><div class="btns"><button class="btn" data-act="resettips">Show the first-time tips again</button><button class="btn" data-act="markings">What the markings mean</button></div>`}`;
 
 /* ---------- render and events ---------- */
 function render() {
@@ -586,6 +596,7 @@ const A = {
     if (lesson.pick.length === want) lesson.done = lesson.pick.every(x => q.ok.includes(x));
     click(lesson.done ? 'mine' : 'tile'); render();
   },
+  markings() { sheet(markingsHtml()); },
   resettips() { store.set('tips', []); toast('The tips will show again in your next game.'); },
   noteoff(d) { store.set('noteOff', d.c); render(); },
   usecard(d) { store.set('card', d.c); toast(`${playable().find(c => c.id === d.c).name} chosen.`); render(); },

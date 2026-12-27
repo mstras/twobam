@@ -1,6 +1,6 @@
 services:
   twobam:
-    image: ghcr.io/mstras/twobam:0.3.2
+    image: ghcr.io/mstras/twobam:0.3.3
     build: .   # used only with "docker compose up --build"
     container_name: twobam
     restart: unless-stopped
