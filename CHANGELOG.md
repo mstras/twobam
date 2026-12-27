@@ -2,6 +2,8 @@
 
 ## 0.3.0 (2026-12-26)
 
+- Lessons take their examples from the newest yearly card on the server, with a new lesson about that card and one about playing at a real table. New players also start on that card.
+- A called set can be made bigger or smaller until you discard, as the League's rules allow.
 - Yearly cards are now files in the server's `cards` folder. Players can choose a card but can't add, edit or upload one.
 - A new card view, laid out like the printed card. Filter it by section or by the tiles a hand uses, and tap a line to see it in tiles. During a game it also shows how close you are to each hand.
 - When a new year's card is added, the home page offers it to everyone.

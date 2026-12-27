@@ -1,5 +1,5 @@
 import { installSprite, tile } from '/tiles.js';
-import { LESSONS } from '/lessons.js';
+import { buildLessons } from '/lessons.js';
 import { seasonOf } from '/shared/cardtext.js';
 import {
   compileCard, DEFAULT_CARD, kindOf, kindName, countKinds, copiesOf, KINDS, JOKER, GROUP_NAMES,
@@ -18,6 +18,10 @@ const prefs = Object.assign({ guide: 'full', labels: true, sound: true, sort: 's
 const setPref = (k, v) => { prefs[k] = v; store.set('prefs', prefs); applyPrefs(); render(); };
 const applyPrefs = () => document.body.classList.toggle('nolabels', !prefs.labels);
 const practice = compileCard(DEFAULT_CARD);
+// Lessons follow the newest yearly card on this server, or the practice card if there isn't one.
+let LESSONS = buildLessons(DEFAULT_CARD, DEFAULT_CARD);
+const OLD_IDS = ['goal', 'tiles', 'sets', 'reading', 'charleston', 'turn', 'winning'];
+const doneLessons = () => store.get('lessons', []).map(x => (typeof x === 'number' ? OLD_IDS[x] : x)).filter(id => LESSONS.some(l => l.id === id));
 
 let V = null, prev = null, sel = [], pin = null, asked = false, showTable = false, askedDiscard = null, card = practice, cards = null;
 let lesson = { i: 0, s: 0, pick: [], done: null };
@@ -191,14 +195,14 @@ const seg = (name, value, opts) => `<div class="seg" role="group">${opts.map(([v
 let homeTile = null, anim = false, creating = false;
 const HOME = [1, 1, 11, 22, 34, 32, 35];
 function home() {
-  const done = store.get('lessons', []), last = store.get('table'), next = LESSONS.findIndex((_, i) => !done.includes(i));
+  const done = doneLessons(), last = store.get('table'), next = LESSONS.findIndex(l => !done.includes(l.id));
   return `<div class="home">
     <header class="hero"><h1>Two Bam</h1><p>Learn American mahjong, then play it with friends.</p>
       <div class="rack show"><div class="tiles">${HOME.map((k, i) => tile(k, { act: 'meet', data: { k, i }, cls: homeTile === i ? 'up' : '' })).join('')}</div></div>
       <p class="meet">${homeTile != null ? esc(MEET[HOME[homeTile]]) : 'Tap a tile to see what it is.'}</p></header>
     <div class="home-main">
       ${cardNote()}${last ? `<a class="btn main wide" href="#t/${last}">Go back to your game</a>` : ''}
-      <div class="choice"><div><h2>Learn the basics</h2><p>${done.length === LESSONS.length ? 'All done. Look back over any lesson.' : `${LESSONS.length} short lessons with things to try. ${done.length ? `${done.length} finished.` : 'About ten minutes.'}`}</p></div><a class="btn ${last || done.length === LESSONS.length ? '' : 'main'}" href="#learn/${next < 0 ? 0 : next}">${done.length === LESSONS.length ? 'Review' : done.length ? 'Continue' : 'Start learning'}</a></div>
+      <div class="choice"><div><h2>Learn the basics</h2><p>${done.length === LESSONS.length ? 'All done. Look back over any lesson.' : `${LESSONS.length} short lessons with things to try. ${done.length ? `${done.length} finished.` : 'About fifteen minutes.'}`}</p></div><a class="btn ${last || done.length === LESSONS.length ? '' : 'main'}" href="#learn/${next < 0 ? 0 : next}">${done.length === LESSONS.length ? 'Review' : done.length ? 'Continue' : 'Start learning'}</a></div>
       <div class="choice"><div><h2>Practice game</h2><p>Play three computer players at your own pace, with a guide beside you.</p>${playable().length ? `<label class="with">Card ${cardSelect('home', playable(), chosenCard())}</label>` : ''}</div><button class="btn ${!last && done.length === LESSONS.length ? 'main' : ''}" data-act="solo">Play</button></div>
       <div class="choice col"><div><h2>Play with friends</h2><p>Everyone joins from their own phone or computer. The computer fills empty seats.</p></div>
         <div class="friends"><button class="btn" data-act="host">Set up a table</button><form data-form="join"><input name="code" maxlength="4" placeholder="Code" aria-label="Table code" autocapitalize="characters" autocomplete="off" required><button class="btn">Join</button></form></div></div>
@@ -210,17 +214,18 @@ const MEET = { 1: '2 Bam. Bams are bamboo sticks.', 11: '3 Crak. The top charact
 function learn() {
   const i = Math.min(LESSONS.length - 1, Math.max(0, +route()[1] || 0)), L = LESSONS[i];
   if (lesson.i !== i) lesson = { i, s: 0, pick: [], done: null };
-  const st = L.steps[lesson.s], q = st.quiz, done = store.get('lessons', []);
+  const st = L.steps[lesson.s], q = st.quiz, done = doneLessons();
   const lastStep = lesson.s === L.steps.length - 1;
   const quiz = q ? `<div class="quiz">${q.q ? `<p class="q">${esc(q.q)}</p>` : ''}
-    <div class="${q.rows ? 'rows' : 'opts'}">${q.rows
+    <div class="${q.rows || q.choices ? 'rows' : 'opts'}">${q.choices ? q.choices.map((t, n) => `<button type="button" class="row-opt words ${mark(n, q)}" data-act="quiz" data-n="${n}">${esc(t)}</button>`).join('') : q.rows
       ? q.rows.map((r, n) => `<button type="button" class="row-opt ${mark(n, q)}" data-act="quiz" data-n="${n}" aria-label="${esc(r.map(kindName).join(', '))}">${r.map(k => tile(k)).join('')}</button>`).join('')
       : q.tiles.map((k, n) => tile(k, { act: 'quiz', data: { n }, cls: mark(n, q), pressed: lesson.pick.includes(n) })).join('')}</div>
     <p class="fb ${lesson.done === true ? 'good' : lesson.done === false ? 'bad' : ''}" role="status">${lesson.done === true ? esc(q.yes) : lesson.done === false ? esc(q.no) : ''}</p></div>` : '';
   return `<div class="page learn"><nav class="top"><a class="btn ghosty" href="#">Home</a><span>Lesson ${i + 1} of ${LESSONS.length}</span></nav>
-    <ol class="chapters">${LESSONS.map((x, n) => `<li><a href="#learn/${n}" class="${n === i ? 'on' : ''}${done.includes(n) ? ' done' : ''}"${n === i ? ' aria-current="step"' : ''}>${esc(x.title)}</a></li>`).join('')}</ol>
+    <ol class="chapters">${LESSONS.map((x, n) => `<li><a href="#learn/${n}" class="${n === i ? 'on' : ''}${done.includes(x.id) ? ' done' : ''}"${n === i ? ' aria-current="step"' : ''}>${esc(x.title)}</a></li>`).join('')}</ol>
     <article><p class="kicker">${esc(L.title)}, step ${lesson.s + 1} of ${L.steps.length}</p><h1>${esc(st.h)}</h1><p class="lead">${esc(st.p)}</p>
-      ${st.card ? `<div class="hand line"><p class="rule">On the card</p><div class="hh"><b>${esc(st.card.name)}</b><span class="val">${st.card.value}</span></div>${pattern(st.card)}</div>${st.have ? '<p class="q yours">Your tiles</p>' : ''}` : ''}
+      ${st.card ? `<div class="hand line"><p class="rule">${L.where}</p><div class="hh"><b>${esc(st.card.name)}</b><span class="val">${st.card.concealed ? 'C' : 'X'} ${st.card.value}</span></div>${pattern(st.card)}</div>${st.have ? '<p class="q yours">Your tiles</p>' : ''}` : ''}
+      ${st.list ? `<dl class="secs">${st.list.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : ''}${st.lines ? st.lines.map(h => `<div class="hand line"><div class="hh"><b>${esc(h.name)}</b><span class="val">X ${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}. ${h.ways} ways to make it.</p></div>`).join('') : ''}
       ${st.pattern ? `<p class="bigpat">${pattern(st.pattern)}</p>` : ''}
       ${st.sets ? `<div class="slots big">${st.sets.map(s => `<span class="set">${s.map(k => tile(k)).join('')}</span>`).join('')}</div>` : ''}${quiz}
       <div class="nav"><button class="btn" data-act="back" ${i === 0 && lesson.s === 0 ? 'disabled' : ''}>Back</button>
@@ -265,9 +270,10 @@ const LEGEND = `<p class="legend">Sets in the same color share a suit. <span cla
 
 /* ---------- cards by year: added by whoever runs the server ---------- */
 const season = () => seasonOf();
-const loadCards = async () => { try { const r = await fetch('/api/cards'); if (r.ok) cards = await r.json(); } catch { /* offline: the practice card still works */ } cards ||= []; };
+const loadCards = async () => { try { const r = await fetch('/api/cards'); if (r.ok) cards = await r.json(); } catch { /* offline: the practice card still works */ } cards ||= []; const y = playable().find(c => c.year); try { LESSONS = buildLessons(y || DEFAULT_CARD, DEFAULT_CARD); } catch (e) { console.error(e); } };
 const playable = () => (cards || []).filter(c => c.hands.length).sort((x, y) => (y.year || 0) - (x.year || 0));
-const chosenCard = () => { const id = store.get('card', 'practice'); return playable().some(c => c.id === id) ? id : 'practice'; };
+// Until she picks one, games use the newest yearly card, the same one the lessons teach.
+const chosenCard = () => { const id = store.get('card'); return id === 'practice' || playable().some(c => c.id === id) ? id : playable().find(c => c.year)?.id || 'practice'; };
 const cardSelect = (where, list, value) => `<select data-card="${where}" aria-label="Card of hands"><option value="practice">Practice card</option>${list.map(c => `<option value="${c.id}"${c.id === value ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
 function shelf() {
   const now = season(), list = [...(cards || [])].sort((x, y) => (y.year || 0) - (x.year || 0));
@@ -344,9 +350,10 @@ function guide(g, c) {
     if (c.win) return out('You have mahjong!', `${esc(card.hands[c.win.v.hand].name)} is complete.`, `<button class="btn main shine" data-act="mahjong">Mahjong!</button>`);
     const s = g.swaps[0];
     const swapBtn = s ? `<button class="btn" data-act="swap" data-seat="${s.seat}" data-index="${s.index}">Swap ${kindName(s.k)} for a joker</button>` : '';
+    const resizeBtns = (g.resizes || []).map(n => `<button class="btn small" data-act="resize" data-n="${n}">Make it a ${GROUP_NAMES[n]}</button>`).join('');
     const lead = g.drew && g.lastDrawn != null ? `You ${kindOf(g.lastDrawn) === JOKER ? 'got a joker' : 'drew ' + kindName(kindOf(g.lastDrawn))}. Discard one tile` : !g.discards.length && !g.exposures.flat().length ? 'You start. Discard one tile' : 'Now discard one tile';
     const text = on && s ? `You can trade your ${kindName(s.k)} for a joker on the table first.` : on && c.discard != null ? `Try ${kindName(kindOf(c.discard))}. ${esc(c.why)}` : 'Tap a tile, then discard it.';
-    return out(lead, text, `${sel.length ? `<button class="btn main" data-act="discard">Discard ${kindName(kindOf(sel[0]))}</button>` : on && c.discard != null && !s ? `<button class="btn" data-act="takehint">Choose ${kindName(kindOf(c.discard))}</button>` : ''}${swapBtn}${askBtn}`);
+    return out(lead, text, `${sel.length ? `<button class="btn main" data-act="discard">Discard ${kindName(kindOf(sel[0]))}</button>` : on && c.discard != null && !s ? `<button class="btn" data-act="takehint">Choose ${kindName(kindOf(c.discard))}</button>` : ''}${swapBtn}${resizeBtns}${askBtn}`);
   }
   if (g.phase === 'call') {
     const k = kindOf(g.call.id), who = g.call.by === you ? 'You' : n(g.call.by);
@@ -427,7 +434,7 @@ const TIPS = {
   charleston: ['First, trade some tiles', 'This is the Charleston. You pass three tiles you don\'t need to the right, then across, then to the left, and get three back each time. Tiles with a small coral dot aren\'t part of your closest hand, so start with those.'],
   courtesy: ['One last trade', 'You and the player across from you can swap up to three more tiles. If you pick different amounts, the smaller number is used.'],
   turn: ['Your turn', 'You have 14 tiles now, so one has to go. Tap a tile to lift it, then press Discard. The guide marks the one it would let go.'],
-  call: ['You can take this tile', 'You already hold the rest of a set. Calling puts that set face up on the table for good, so it\'s fine to skip and wait. Nobody is timing you.'],
+  call: ['You can take this tile', 'You already hold the rest of a set. Calling puts that set face up on the table, so it\'s fine to skip and wait. You can change its size until you discard. Nobody is timing you.'],
   swap: ['There\'s a joker up for grabs', 'A face-up set on the table has a joker in it, and you hold the real tile. Swap them before you discard. Jokers are almost always worth taking.'],
 };
 function maybeTip() {
@@ -493,6 +500,7 @@ const A = {
   },
   mahjong() { act({ type: 'mahjong' }); }, call(d) { act({ type: 'answer', call: d.c, n: d.n ? +d.n : undefined }); },
   swap(d) { act({ type: 'swap', seat: +d.seat, index: +d.index }); },
+  resize(d) { act({ type: 'resize', n: +d.n }); },
   ask() { asked = true; render(); },
   sort() { setPref('sort', prefs.sort === 'suit' ? 'hand' : 'suit'); },
   pin(d) { pin = pin === +d.h ? null : +d.h; closeSheet(); render(); },
@@ -517,7 +525,7 @@ const A = {
   playcard(d) { store.set('card', d.c); A.solo(); },
   allcalls(d) { act({ type: 'allCalls', on: d.v === 'true' }); },
 };
-const markLesson = i => store.set('lessons', [...new Set([...store.get('lessons', []), i])]);
+const markLesson = i => store.set('lessons', [...new Set([...doneLessons(), LESSONS[i].id])]);
 const finishIfEnd = () => { if (LESSONS[lesson.i].steps[lesson.s].end) markLesson(lesson.i); };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !b.dataset.act) return;

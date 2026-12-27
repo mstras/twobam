@@ -8,7 +8,7 @@ Two Bam teaches the game, then sits beside you while you play. Practice against 
 
 ## Features
 
-- **Seven interactive lessons**, from telling a Bam from a Crak to swapping jokers.
+- **Interactive lessons**, from telling a Bam from a Crak to playing at a real table. Once you add a yearly card, they teach from it.
 - **A guide that explains itself.** It shows the hands you're closest to, suggests a discard and says why, and tells you whether a tile is worth calling. Set it to always on, only when you ask, or off.
 - **The full game:** the Charleston with blind passes, the courtesy trade, calling, exposures, joker swaps and scoring.
 - **Play with friends** using a link or a 4-letter code. Computer players fill the empty seats.

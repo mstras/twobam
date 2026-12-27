@@ -159,6 +159,7 @@ export class Tables {
     else if (m.type === 'discard') G.discard(g, i, m.id, card);
     else if (m.type === 'answer') G.answer(g, i, { type: String(m.call), n: m.n });
     else if (m.type === 'swap') G.swap(g, i, m.seat | 0, m.index | 0);
+    else if (m.type === 'resize') G.resize(g, i, m.n, card);
     else if (m.type === 'mahjong') G.declare(g, i, card);
     else throw new RuleError('Unknown move.');
     this.after(t);
@@ -226,7 +227,7 @@ export class Tables {
         hand: g.hands[me], counts: g.hands.map(h => h.length), exposures: g.exposures, discards: g.discards,
         lastDrawn: g.turn === me ? g.lastDrawn : null, received: g.received[me],
         passed: g.passes.map(Boolean), votes: g.votes.map(v => v !== null), stoppedBy: g.stoppedBy ?? null,
-        swaps: G.swapsFor(g, me),
+        swaps: G.swapsFor(g, me), resizes: G.resizesFor(g, me, this.cardFor(t)), resizing: g.called && g.turn === me ? g.exposures[me][g.called.index]?.k : null,
         call: g.call && { id: g.call.id, by: g.call.by, options: g.call.answers[me] ? [] : g.call.options[me], waiting: g.call.answers.map(a => !a) },
         result: g.result, log: g.log.slice(-12),
         reveal: over ? g.hands : null,

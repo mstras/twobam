@@ -24,8 +24,10 @@ for (let i = 0; i < N; i++) {
     else if (g.phase === 'charleston' || g.phase === 'courtesy') {
       const blind = (g.step === 2 || g.step === 5) && g.phase === 'charleston';
       for (let s = 0; s < 4; s++) if (blind && (i + s) % 3 === 0 || i % 17 === 0 && blind) G.pass(g, s, g.hands[s].filter(t => kindOf(t) !== JOKER).slice(0, i % 3)); else G.bot.pass(g, s, card, level);
-    } else if (g.phase === 'turn') G.bot.turn(g, g.turn, card, level);
+    } else if (g.phase === 'turn' && i % 3 === 0 && !g.tried && G.resizesFor(g, g.turn, card).length) { g.tried = true; G.resize(g, g.turn, G.resizesFor(g, g.turn, card)[0], card); stats.resized = (stats.resized || 0) + 1; }
+    else if (g.phase === 'turn') G.bot.turn(g, g.turn, card, level);
     else { for (let s = 0; s < 4; s++) if (!g.call.answers[s]) G.bot.answer(g, s, card, level); G.resolveCall(g, card); }
+    if (g.phase === 'call') g.tried = false;
     check(g);
   }
   stats[g.result.type]++; stats.turns += g.discards.length;
