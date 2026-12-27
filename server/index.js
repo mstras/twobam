@@ -82,28 +82,9 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Set-Cookie', `twobam=${session}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${https ? '; Secure' : ''}`);
       return send(res, 200, { ok: true });
     }
-    if (path === '/api/cards' || path.startsWith('/api/cards/')) {
+    if (path === '/api/cards' && req.method === 'GET') {
       if (!allowed(req)) return send(res, 401, { error: 'Sign in first.' });
-      if (path === '/api/cards' && req.method === 'GET') return send(res, 200, [...tables.cards.values()]);
-      const m = /^\/api\/cards\/([a-z0-9]{1,20})(?:\/photos(?:\/(\d{1,16}))?)?$/.exec(path);
-      if (!m) return send(res, 404, { error: 'Not found' });
-      const id = m[1], n = m[2] && +m[2], type = req.headers['content-type'] || '';
-      if (path.includes('/photos')) {
-        if (req.method === 'GET' && n && tables.cards.get(id)?.photos.includes(n)) {
-          const img = await readFile(tables.photoFile(id, n)).catch(() => null);
-          if (!img) return send(res, 404, { error: 'Not found' });
-          res.writeHead(200, { ...HEADERS, 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' }); return res.end(img);
-        }
-        if (req.method === 'POST' && !n) {
-          if (!type.startsWith('image/jpeg')) return send(res, 415, { error: 'Send a JPEG photo.' });
-          return send(res, 200, await tables.addPhoto(id, /^y\d{4}$/.test(id) ? +id.slice(1) : null, await bytes(req, 5_000_000)));
-        }
-        if (req.method === 'DELETE' && n) return send(res, 200, await tables.removePhoto(id, n) || {});
-      } else if (req.method === 'PUT') {
-        if (!type.startsWith('application/json')) return send(res, 415, { error: 'Send JSON.' });
-        return send(res, 200, await tables.saveCard(id, await body(req)));
-      } else if (req.method === 'DELETE') { await tables.removeCard(id); return send(res, 200, { ok: true }); }
-      return send(res, 404, { error: 'Not found' });
+      return send(res, 200, [...tables.cards.values()]);
     }
     if (path.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Not allowed' });

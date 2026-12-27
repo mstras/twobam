@@ -1,8 +1,11 @@
 // Plays many computer-only hands and checks the rules hold. Usage: node server/simulate.js [hands] [level]
 import { compileCard, DEFAULT_CARD, kindOf, JOKER, measure, countKinds } from '../public/shared/engine.js';
+import { readFileSync } from 'node:fs';
+import { parseCardText } from '../public/shared/cardtext.js';
 import * as G from './game.js';
 const N = +process.argv[2] || 200, level = process.argv[3] || 'steady';
-const card = compileCard(DEFAULT_CARD);
+const file = process.argv[4]; // optional card file to test
+const card = compileCard(file ? parseCardText(readFileSync(file, "utf8")) : DEFAULT_CARD);
 const stats = { win: 0, wall: 0, self: 0, turns: 0 }, hands = {};
 const check = g => {
   const all = [...g.wall, ...g.hands.flat(), ...g.exposures.flat().flatMap(e => e.tiles), ...g.discards.map(d => d.id)];

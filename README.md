@@ -14,7 +14,7 @@ Two Bam teaches the game, then sits beside you while you play. Practice against 
 - **Play with friends** using a link or a 4-letter code. Computer players fill the empty seats.
 - **No timers.** The game waits for you, and saves itself if you close the page or restart the server.
 - **Easy-to-read tiles** with names and numbers on them, which you can turn off later.
-- **A place for each year's card.** Add photos of a card you own, or type in its hands to play with them. When the next year's card is due in April, the game reminds you, and you choose which card to use.
+- **Yearly cards.** Add a card file to your server and everyone can choose it. When a new year's card appears, the game offers it.
 - **Small and private.** One container, no database, no outside services.
 
 ## A look around
@@ -46,10 +46,10 @@ Open `http://your-server:8236`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TWOBAM_VERSION` | `0.2.0` | Image version to run (sample compose file only) |
+| `TWOBAM_VERSION` | `0.3.0` | Image version to run (sample compose file only) |
 | `TWOBAM_PORT` | `8236` | Port on the host |
 | `TWOBAM_PASSWORD` | none | One shared password for everyone. Set it if the game is reachable from the internet. |
-| `TWOBAM_DATA` | `./data` | Where games and your own card are saved |
+| `TWOBAM_DATA` | `./data` | Where games and cards are saved |
 | `PUID`, `PGID` | `1000` | User that owns the data folder |
 
 Behind a reverse proxy, WebSockets must be allowed on `/ws`.
@@ -58,21 +58,27 @@ Behind a reverse proxy, WebSockets must be allowed on `/ws`.
 
 The built-in practice card is original to this project. It is **not** the National Mah Jongg League card, and it isn't affiliated with the League. The League's hands are copyrighted, so they aren't included.
 
-To use a card you own, open "Cards of hands" and pick its year. You can:
+### Add a card you own
 
-- **Add photos** to look at the card in the app and during a game.
-- **Type in the hands** to play with them, one at a time or as text. Then press "Play with this card", or choose it in the table settings.
+Cards are text files in the `cards` folder inside your data folder, named by year, such as `data/cards/2027.txt`. Only someone with access to the server can add or change them. Players can only choose which one to use.
 
-Older cards stay available. Cards and photos are kept in the data folder and are visible to anyone who can open your copy of the game, so set a password if it's on the internet.
+```sh
+chmod 644 2027.txt
+docker cp 2027.txt twobam:/data/cards/2027.txt
+```
 
-As text, each line is one hand, and `#` starts a section:
+The game picks up new and changed files within 20 seconds. If a line has a mistake, it's skipped and `docker logs twobam` says which one. To remove a card, delete its file.
+
+Each line of the file is one hand, and `#` starts a section:
 
 ```text
 # My section
-FF 2222a 4444b 6666c | 25
-FF 1111a 2222b 3333c | 25 | run
-FF 11a 22a 33a 44b 55b 66b | 50 | concealed | A name, if you want one
+FF 2222a 4444b 6666c | 25 | "Three suits"
+111a 222a 3333a 4444a / 111a 222a 3333b 4444b | 25 | run | "One or two suits"
+FF 11a 22a 33a 44b 55b 66b | 50 | concealed
 ```
+
+`/` separates versions of the same hand, `run` means the numbers can slide up or down, and the quoted note is shown under the hand. Anyone who can open your copy of the game can see its cards, so set a password if it's on the internet.
 
 | Write | Meaning |
 | --- | --- |
@@ -81,8 +87,6 @@ FF 11a 22a 33a 44b 55b 66b | 50 | concealed | A name, if you want one
 | `RRR` `GGG` `000` | Red dragons, green dragons and soaps |
 | `NEWS` `2027a` | One of each |
 | `FF` | Flowers |
-
-Tick "Any run or any number", or write `run`, when the numbers can slide. Alternatives on one line ("or") go in as separate hands.
 
 ## Rules in brief
 

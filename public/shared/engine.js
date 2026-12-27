@@ -24,7 +24,8 @@ export function countKinds(ids) {
    "FF 1111a 2222b 3333c"
    digits need a suit letter (a, b, c are different suits); 0 is the soap;
    D is the dragon that matches the suit letter; R G are fixed dragons;
-   N E W S winds; F flower. Repeated characters form a set, mixed ones are singles. */
+   N E W S winds; F flower. Repeated characters form a set, mixed ones are singles.
+   A hand can list alternatives, separated by " / ". */
 export function parsePattern(pattern) {
   const groups = [];
   for (const token of String(pattern).trim().split(/\s+/)) {
@@ -48,16 +49,17 @@ export function parsePattern(pattern) {
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
 export function compileCard(card) {
-  const hands = card.hands.map((h, i) => ({ ...h, id: i, groups: parsePattern(h.pattern) }));
+  const hands = card.hands.map((h, i) => ({ ...h, id: i, alts: h.pattern.split('/').map(p => ({ pattern: p.trim(), groups: parsePattern(p) })) }));
   const variants = [];
   for (const h of hands) {
-    const nums = h.groups.filter(g => /[1-9]/.test(g.ch)).map(g => +g.ch);
-    const lo = Math.min(...nums), hi = Math.max(...nums);
     const seen = new Set();
+    h.alts.forEach((alt, ai) => {
+    const nums = alt.groups.filter(g => /[1-9]/.test(g.ch)).map(g => +g.ch);
+    const lo = Math.min(...nums), hi = Math.max(...nums);
     for (const perm of PERMS) {
       const from = h.shift && nums.length ? 1 - lo : 0, to = h.shift && nums.length ? 9 - hi : 0;
       for (let d = from; d <= to; d++) {
-        const groups = h.groups.map(g => {
+        const groups = alt.groups.map(g => {
           const s = perm[g.suit ? g.suit.charCodeAt(0) - 97 : 0];
           let k;
           if (/[1-9]/.test(g.ch)) k = s * 9 + (+g.ch + d) - 1;
@@ -73,13 +75,13 @@ export function compileCard(card) {
         for (const g of groups) if (g.n < 3) { strict[g.k] = (strict[g.k] || 0) + g.n; if (strict[g.k] > copiesOf(g.k)) ok = false; }
         if (!ok) continue;
         seen.add(key);
-        variants.push({ id: variants.length, hand: i_(h), groups });
+        variants.push({ id: variants.length, hand: h.id, alt: ai, groups });
       }
     }
+    });
     if (!seen.size) throw new Error(`"${h.name || h.pattern}" can't be made with a real set of tiles.`);
   }
   return { name: card.name, hands, variants };
-  function i_(h) { return h.id; }
 }
 
 /* ---------- evaluation ---------- */

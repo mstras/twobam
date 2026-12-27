@@ -167,7 +167,7 @@ function finish(g, seat, card, discarder) {
   const m = findWin(card, g.hands[seat], g.exposures[seat]);
   const hand = card.hands[m.v.hand];
   const all = [...g.hands[seat], ...g.exposures[seat].flatMap(e => e.tiles)];
-  const pairsHand = hand.groups.every(x => x.n < 3);
+  const pairsHand = m.v.groups.every(x => x.n < 3);
   const jokerless = !pairsHand && !all.some(t => kindOf(t) === JOKER);
   const base = hand.value * (jokerless ? 2 : 1);
   const delta = [0, 0, 0, 0];

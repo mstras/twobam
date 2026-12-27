@@ -171,9 +171,6 @@ select{font:inherit;font-weight:650;color:inherit;min-height:44px;border:2px sol
 .note{padding:14px 0;border-bottom:1.5px solid var(--line);display:grid;gap:10px}
 .cardpage .chapters{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 14px;padding:4px 16px;scrollbar-width:none}
 .tools{margin:14px 0}.empty{max-width:640px;margin-top:14px}.empty ol{padding-left:22px;display:grid;gap:8px}.empty a:not(.btn){color:inherit}
-.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0;padding:0}.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
-.photos{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}.photos img{display:block;width:100%;border-radius:8px}.photos a,.photos span{flex:1 1 280px;max-width:520px}details.photos{display:block}details.photos a{display:inline-block;margin:8px 8px 0 0}summary{font-weight:700;min-height:44px;padding:9px 0;cursor:pointer}
-textarea{font:500 15px/1.6 ui-monospace,Menlo,Consolas,monospace;color:inherit;width:100%;border:2px solid var(--ink);border-radius:10px;background:#fff;padding:12px;resize:vertical;white-space:pre;overflow-x:auto}
-.rename{display:flex;gap:10px;align-items:end;max-width:460px;margin-top:14px}.rename label{flex:1}ul.fb{padding-left:18px}
 @media(max-height:660px) and (max-width:599px){.strip .pat{font-size:15px}}
 .strip .goal.on{box-shadow:none}.strip:has(.goal.on){box-shadow:0 0 0 2.5px var(--ink)}
+.pat i{font-style:normal;font-weight:500;color:var(--soft);letter-spacing:0;font-size:.8em}.hand .pat{line-height:1.45}

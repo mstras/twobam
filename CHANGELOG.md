@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-26)
+
+- Yearly cards are now files in the server's `cards` folder. Players can choose a card but can't add, edit or upload one.
+- When a new year's card is added, the home page offers it to everyone.
+- Hands can have several versions on one line, joined with "or" as on a printed card, and a short note.
+- Cards typed into 0.1.0 or 0.2.0 are turned into files automatically. Photos added in 0.2.0 are no longer shown.
+
 ## 0.2.0 (2026-12-26)
 
 - Card lines are shown wherever you choose a hand: in the first lesson, in your closest hand during play, and in the new "Choose a hand" view.

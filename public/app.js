@@ -1,6 +1,6 @@
 import { installSprite, tile } from '/tiles.js';
 import { LESSONS } from '/lessons.js';
-import { parseCardText, cardToText, seasonOf } from '/shared/cardtext.js';
+import { seasonOf } from '/shared/cardtext.js';
 import {
   compileCard, DEFAULT_CARD, kindOf, kindName, countKinds, copiesOf, KINDS, JOKER, GROUP_NAMES,
   evaluateAll, pickDiscards, claimOutlook, findWin, layout, keepValues, parsePattern,
@@ -58,6 +58,7 @@ const route = () => location.hash.slice(1).split('/');
 const tableRoute = () => (route()[0] === 't' ? (route()[1] || '').toUpperCase() : null);
 const go = h => { if (location.hash.slice(1) === h) render(); else location.hash = h; };
 addEventListener('hashchange', () => {
+  if (!tableRoute()) loadCards().then(() => { if (!tableRoute()) render(); });
   closeSheet();
   const code = tableRoute();
   if (code) { if (V?.code !== code) openTable(code); }
@@ -158,14 +159,17 @@ function coach() {
 const guiding = () => prefs.guide === 'full' || (prefs.guide === 'ask' && asked);
 
 /* ---------- pieces ---------- */
-const pattern = h => {
-  let gs; try { gs = parsePattern(h.pattern); } catch { return `<span class="pat">${esc(h.pattern)}</span>`; }
+const line = p => {
   const toks = {};
-  for (const g of gs) (toks[g.token] ||= { s: '', suit: g.suit }).s += g.ch.repeat(g.n);
-  return `<span class="pat">${Object.values(toks).map(t => `<span class="${t.suit ? 's' + t.suit : ''}">${t.s}</span>`).join(' ')}</span>`;
+  for (const g of parsePattern(p)) (toks[g.token] ||= { s: '', suit: g.suit }).s += g.ch.repeat(g.n);
+  return Object.values(toks).map(t => `<span class="${t.suit ? 's' + t.suit : ''}">${t.s}</span>`).join(' ');
 };
+const altsOf = h => h.pattern.split('/').map(x => x.trim());
+// One or two versions are both shown, as on a printed card. Longer lists show the first, and the note explains the rest.
+const pattern = (h, alt) => { const a = altsOf(h); return `<span class="pat">${alt != null ? line(a[alt]) : a.length === 2 ? `${line(a[0])} <i>or</i> ${line(a[1])}` : line(a[0])}</span>`; };
 const rule = h => {
-  const gs = parsePattern(h.pattern), suits = new Set(gs.map(g => g.suit).filter(Boolean)).size;
+  if (h.note) return esc(h.note) + (h.concealed ? '. Concealed' : '');
+  const gs = parsePattern(altsOf(h)[0]), suits = new Set(gs.map(g => g.suit).filter(Boolean)).size;
   const nums = new Set(gs.filter(g => /[1-9]/.test(g.ch)).map(g => g.ch));
   const bits = [];
   if (suits) bits.push(['', 'one suit', 'two suits', 'three suits'][suits]);
@@ -176,7 +180,7 @@ const rule = h => {
   const s = bits.join(', '); return s ? s[0].toUpperCase() + s.slice(1) : 'These exact tiles';
 };
 const slots = groups => `<div class="slots">${groups.map(g => `<span class="set">${g.slots.map(s => tile(s.id != null ? kindOf(s.id) : g.k, { cls: s.id == null ? 'ghost' : '', label: s.id == null ? `Missing ${kindName(g.k)}` : undefined })).join('')}</span>`).join('')}</div>`;
-const example = h => { const c = compileCard({ hands: [h] }); const v = c.variants[Math.floor(c.variants.length / 2)]; return `<div class="slots">${v.groups.reduce((a, g, i) => { const src = c.hands[0].groups[i]; if (i && src.token === c.hands[0].groups[i - 1].token) a[a.length - 1] += tile(g.k).repeat(g.n); else a.push(tile(g.k).repeat(g.n)); return a; }, []).map(x => `<span class="set">${x}</span>`).join('')}</div>`; };
+const example = h => { const c = compileCard({ hands: [h] }); const list = c.variants.filter(x => x.alt === 0), v = list[Math.floor(list.length / 2)]; return `<div class="slots">${v.groups.reduce((a, g, i) => { const src = c.hands[0].alts[0].groups[i]; if (i && src.token === c.hands[0].alts[0].groups[i - 1].token) a[a.length - 1] += tile(g.k).repeat(g.n); else a.push(tile(g.k).repeat(g.n)); return a; }, []).map(x => `<span class="set">${x}</span>`).join('')}</div>`; };
 const exposure = (e, seat, i, swaps) => {
   const can = swaps?.some(x => x.seat === seat && x.index === i);
   return `<span class="set exp${can ? ' can' : ''}">${e.tiles.map(id => { const k = kindOf(id); return can && k === JOKER ? tile(k, { act: 'swap', data: { seat, index: i }, label: `Swap your ${kindName(e.k)} for this joker` }) : tile(k); }).join('')}</span>`;
@@ -193,7 +197,7 @@ function home() {
       <div class="rack show"><div class="tiles">${HOME.map((k, i) => tile(k, { act: 'meet', data: { k, i }, cls: homeTile === i ? 'up' : '' })).join('')}</div></div>
       <p class="meet">${homeTile != null ? esc(MEET[HOME[homeTile]]) : 'Tap a tile to see what it is.'}</p></header>
     <div class="home-main">
-      ${seasonNote()}${last ? `<a class="btn main wide" href="#t/${last}">Go back to your game</a>` : ''}
+      ${cardNote()}${last ? `<a class="btn main wide" href="#t/${last}">Go back to your game</a>` : ''}
       <div class="choice"><div><h2>Learn the basics</h2><p>${done.length === LESSONS.length ? 'All done. Look back over any lesson.' : `${LESSONS.length} short lessons with things to try. ${done.length ? `${done.length} finished.` : 'About ten minutes.'}`}</p></div><a class="btn ${last || done.length === LESSONS.length ? '' : 'main'}" href="#learn/${next < 0 ? 0 : next}">${done.length === LESSONS.length ? 'Review' : done.length ? 'Continue' : 'Start learning'}</a></div>
       <div class="choice"><div><h2>Practice game</h2><p>Play three computer players at your own pace, with a guide beside you.</p>${playable().length ? `<label class="with">Card ${cardSelect('home', playable(), chosenCard())}</label>` : ''}</div><button class="btn ${!last && done.length === LESSONS.length ? 'main' : ''}" data-act="solo">Play</button></div>
       <div class="choice col"><div><h2>Play with friends</h2><p>Everyone joins from their own phone or computer. The computer fills empty seats.</p></div>
@@ -228,91 +232,30 @@ const mark = (n, q) => (lesson.done === true && q.ok.includes(n) ? 'right' : les
 const cardList = (c, extra) => { const by = new Map(); c.hands.forEach((h, i) => { if (!by.has(h.section)) by.set(h.section, []); by.get(h.section).push([h, i]); }); return [...by].map(([s, hs]) => `<section class="csec"><h2>${esc(s)}</h2>${hs.map(([h, i]) => extra ? extra(h, i) : `<div class="hand"><div class="hh"><b>${esc(h.name)}</b><span class="val">${h.concealed ? 'C ' : ''}${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}</p>${example(h)}</div>`).join('')}</section>`).join(''); };
 const LEGEND = `<p class="legend">Sets in the same color share a suit. <span class="pat"><span class="sa">222</span> <span class="sa">444</span></span> is one suit, <span class="pat"><span class="sa">222</span> <span class="sb">444</span></span> is two. F is a flower, D a dragon, 0 the soap, and C means concealed. The tiles show one example.</p>`;
 
-/* ---------- cards by year ---------- */
+/* ---------- cards by year: added by whoever runs the server ---------- */
 const season = () => seasonOf();
 const loadCards = async () => { try { const r = await fetch('/api/cards'); if (r.ok) cards = await r.json(); } catch { /* offline: the practice card still works */ } cards ||= []; };
 const playable = () => (cards || []).filter(c => c.hands.length).sort((x, y) => (y.year || 0) - (x.year || 0));
 const chosenCard = () => { const id = store.get('card', 'practice'); return playable().some(c => c.id === id) ? id : 'practice'; };
 const cardSelect = (where, list, value) => `<select data-card="${where}" aria-label="Card of hands"><option value="practice">Practice card</option>${list.map(c => `<option value="${c.id}"${c.id === value ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
-// The current year's card always has a place, even before it's filled in. Next year's appears from January.
 function shelf() {
-  const now = season(), have = new Map((cards || []).map(c => [c.id, c])), years = [now, now + 1].filter(y => y === now || new Date().getFullYear() >= y || new Date().getMonth() === 11 || have.has('y' + y));
-  const slot = y => have.get('y' + y) || { id: 'y' + y, year: y, name: `${y} card`, hands: [], photos: [], empty: true };
-  return [...years.map(slot), ...(cards || []).filter(c => !years.includes(c.year) || c.id !== 'y' + c.year).sort((x, y) => (y.year || 0) - (x.year || 0))];
+  const now = season(), list = [...(cards || [])].sort((x, y) => (y.year || 0) - (x.year || 0));
+  if (!list.some(c => c.year === now)) list.unshift({ id: 'y' + now, year: now, name: `${now} card`, hands: [] });
+  return list;
 }
-function seasonNote() {
-  const y = season(), c = (cards || []).find(x => x.id === 'y' + y);
-  if (!cards || c?.hands.length || store.get('noteOff') === y) return '';
-  const older = playable().some(x => x.year && x.year < y);
-  return `<div class="note"><p><b>${older ? `It's time for the ${y} card.` : `Do you have the ${y} card?`}</b> ${older ? 'Add yours when it arrives. Your older cards stay here too.' : 'Add it here, and you can play with its hands.'}</p><div class="btns"><a class="btn small" href="#card/y${y}">Add the ${y} card</a><button class="btn small ghosty" data-act="noteoff">Not now</button></div></div>`;
+// When a newer card arrives, offer it once.
+function cardNote() {
+  const c = playable()[0];
+  if (!c?.year || chosenCard() === c.id || store.get('noteOff') === c.id) return '';
+  return `<div class="note"><p><b>The ${c.year} card is here.</b> Play with it now, or stay with the ${chosenCard() === 'practice' ? 'practice card' : esc(playable().find(x => x.id === chosenCard()).name)}.</p><div class="btns"><button class="btn small" data-act="usecard" data-c="${c.id}">Use the ${c.year} card</button><a class="btn small" href="#card/${c.id}">See it</a><button class="btn small ghosty" data-act="noteoff" data-c="${c.id}">Not now</button></div></div>`;
 }
-const photosHtml = (c, folded) => { if (!c?.photos?.length) return ''; const p = c.photos.map((n, i) => `<a href="/api/cards/${c.id}/photos/${n}" target="_blank" rel="noopener"><img src="/api/cards/${c.id}/photos/${n}" alt="${esc(c.name)}, photo ${i + 1}" loading="lazy"></a>`).join(''); return folded ? `<details class="photos"><summary>Photos of the card</summary>${p}</details>` : `<div class="photos">${p}</div>`; };
-const photoButton = (id, main) => `<label class="btn file${main ? ' main' : ''}">Add photos<input type="file" accept="image/*" multiple data-photo="${id}"></label>`;
-
 function cardPage() {
-  const list = shelf(), id = route()[1] || (list.find(c => !c.empty && c.year === season()) ? 'y' + season() : 'practice');
-  const c = id === 'practice' ? null : list.find(x => x.id === id);
-  const tabs = [...list.map(x => [x.id, x.name]), ['practice', 'Practice card']];
-  const top = `<nav class="top"><a class="btn ghosty" href="#">Home</a><button class="btn ghosty" data-act="newcard">Add another card</button></nav><nav class="chapters" aria-label="Cards">${tabs.map(([i, n]) => `<a href="#card/${i}" class="${i === (c ? c.id : 'practice') ? 'on' : ''}"${i === (c ? c.id : 'practice') ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
-  const play = i => `<button class="btn main" data-act="playcard" data-c="${i}">Play with this card</button>`;
-  if (!c) return `<div class="page cardpage">${top}<h1>Practice card</h1><p class="lead">These hands were made for this game. They work like the hands on a yearly card, so they're good for learning.</p><div class="btns tools">${play('practice')}</div>${LEGEND}<div class="cards">${cardList(practice)}</div></div>`;
-  const future = c.year > season();
-  if (!c.hands.length) return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><div class="panel empty">
-    <p>${future ? `The League's ${c.year} card is due around April ${c.year}. When yours arrives, add it here and choose which card to play with.` : `This is the place for your ${c.year ? c.year + ' ' : ''}card. It's sold by the <a href="https://nationalmahjonggleague.org/" target="_blank" rel="noopener">National Mah Jongg League</a>, and its hands aren't included in this game.`}</p>
-    <ol><li><b>Add photos</b> to look at your card here and during a game.</li><li><b>Type in the hands</b> to play with them. The guide and the computer players will use them too.</li></ol>
-    <div class="btns">${photoButton(c.id)}<a class="btn main" href="#edit/${c.id}">Type in the hands</a></div></div>${photosHtml(c)}</div>`;
-  return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><p class="lead">${c.hands.length} ${c.hands.length === 1 ? 'hand' : 'hands'}.</p><div class="btns tools">${play(c.id)}<a class="btn" href="#edit/${c.id}">Edit</a>${photoButton(c.id)}</div>${photosHtml(c)}${LEGEND}<div class="cards">${cardList(c)}</div></div>`;
-}
-
-let draft = { section: '', name: '', pattern: '', value: 25, shift: false, concealed: false }, textDraft = null;
-const editing = () => shelf().find(x => x.id === route()[1]) || { id: route()[1], year: null, name: 'My card', hands: [], photos: [] };
-function editCard() {
-  const c = editing();
-  if (textDraft?.id !== c.id) textDraft = { id: c.id, text: cardToText(c.hands) };
-  const t = parseCardText(textDraft.text);
-  return `<div class="page"><nav class="top"><a class="btn ghosty" href="#card/${c.id}">Back to the card</a></nav><h1>Edit ${esc(c.name)}</h1>
-    ${c.year ? '' : `<form data-form="rename" class="rename"><label>Card name<input name="name" value="${esc(c.name)}" maxlength="40"></label><button class="btn">Rename</button></form>`}
-    ${c.photos.length ? `<div class="photos">${c.photos.map((n, i) => `<span><img src="/api/cards/${c.id}/photos/${n}" alt="Photo ${i + 1}"><button class="link" data-act="delphoto" data-n="${n}">Remove photo ${i + 1}</button></span>`).join('')}</div>` : ''}
-    <div class="two"><form data-form="hand" class="panel"><h2>Add one hand</h2>
-      <label>Card line<input name="pattern" value="${esc(draft.pattern)}" placeholder="FF 2222a 4444b 6666c" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
-      <div id="preview">${preview()}</div>
-      <p class="rule">Put a letter after each set for its suit: a, b or c. The same letter means the same suit. F is flower, D is the matching dragon, R and G are red and green dragons, 0 is the soap, and N E W S are winds.</p>
-      <label>Section<input name="section" value="${esc(draft.section)}" maxlength="40" list="secs"></label><datalist id="secs">${[...new Set(c.hands.map(h => h.section))].map(s => `<option value="${esc(s)}">`).join('')}</datalist>
-      <label>Points<input name="value" type="number" min="1" max="500" value="${draft.value}"></label>
-      <label>Name, if you want one<input name="name" value="${esc(draft.name)}" maxlength="40"></label>
-      <label class="check"><input type="checkbox" name="shift" ${draft.shift ? 'checked' : ''}> Any run or any number (the numbers can slide up or down)</label>
-      <label class="check"><input type="checkbox" name="concealed" ${draft.concealed ? 'checked' : ''}> Concealed</label>
-      <button class="btn main">Add hand</button></form>
-    <form data-form="cardtext" class="panel"><h2>Or edit the whole card as text</h2>
-      <p class="rule">One hand per line: the card line, then points, then "run" or "concealed" if it applies. Start a section with #.</p>
-      <textarea name="text" rows="16" spellcheck="false" autocapitalize="off" aria-label="All hands" placeholder="# My section&#10;FF 2222a 4444b 6666c | 25&#10;FF 1111a 2222b 3333c | 25 | run&#10;11a 22a 33a 44a 55a 66a FF | 50 | concealed">${esc(textDraft.text)}</textarea>
-      <div id="textnote">${textNote(t)}</div>
-      <button class="btn main">Save all hands</button></form></div>
-    ${c.empty ? '' : '<p class="links"><button class="link" data-act="delcard">Remove this card</button></p>'}</div>`;
-}
-const textNote = t => (t.errors.length ? `<ul class="fb bad">${t.errors.slice(0, 5).map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : `<p class="rule">${t.hands.length} ${t.hands.length === 1 ? 'hand' : 'hands'} ready.</p>`);
-function preview() { if (!draft.pattern.trim()) return ''; try { return example({ ...draft, name: 'x' }) + `<p class="rule">${rule(draft)}</p>`; } catch (e) { return `<p class="fb bad">${esc(e.message)}</p>`; } }
-async function api(path, opts, msg) {
-  const r = await fetch('/api/cards/' + path, opts).catch(() => null), b = await r?.json().catch(() => null);
-  if (!r?.ok) { toast(b?.error || "That didn't save. Check the connection and try again."); return null; }
-  await loadCards(); if (msg) toast(msg); return b;
-}
-const saveCard = (c, hands, msg, name = c.name) => { textDraft = null; return api(c.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, year: c.year, hands }) }, msg); };
-async function addPhotos(id, files) {
-  let n = 0;
-  for (const f of files) {
-    let blob;
-    try {
-      const img = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, 2400 / Math.max(img.width, img.height));
-      const cv = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
-    } catch { toast(`${f.name} couldn't be opened. Try a JPEG or PNG photo.`); continue; }
-    if (!await api(`${id}/photos`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob })) break;
-    n++;
-  }
-  if (n) toast(n === 1 ? 'Photo added.' : `${n} photos added.`);
-  render();
+  const list = shelf(), id = route()[1] || (list.find(c => c.hands.length) || { id: 'practice' }).id, c = list.find(x => x.id === id), on = c ? c.id : 'practice';
+  const top = `<nav class="top"><a class="btn ghosty" href="#">Home</a></nav><nav class="chapters" aria-label="Cards">${[...list.map(x => [x.id, x.name]), ['practice', 'Practice card']].map(([i, n]) => `<a href="#card/${i}" class="${i === on ? 'on' : ''}"${i === on ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
+  const play = `<div class="btns tools"><button class="btn main" data-act="playcard" data-c="${on}">Play with this card</button></div>`;
+  if (!c) return `<div class="page cardpage">${top}<h1>Practice card</h1><p class="lead">These hands were made for this game. They work like the hands on a yearly card, so they're good for learning.</p>${play}${LEGEND}<div class="cards">${cardList(practice)}</div></div>`;
+  if (!c.hands.length) return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><p class="lead">This card hasn't been added yet. The person who runs this game can add it to the server. Until then, you can play with the practice card.</p></div>`;
+  return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><p class="lead">${c.hands.length} ${c.hands.length === 1 ? 'line' : 'lines'}.</p>${play}${LEGEND}<div class="cards">${cardList(c)}</div></div>`;
 }
 
 function tableOpts() {
@@ -345,7 +288,7 @@ const goalUse = (g, c) => new Set(c.goal ? layout(card, c.goal, g.hand, g.exposu
 
 function goalCard(m, c, full) {
   const h = card.hands[m.v.hand], on = pin === m.v.hand;
-  return `<div class="goal${on ? ' on' : ''}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${14 - m.missing} of 14${full ? '' : '<span class="pick">Choose</span>'}</span></div>${pattern(h)}${full ? `<p class="rule">${rule(h)}, ${h.value} points</p>` : ''}
+  return `<div class="goal${on ? ' on' : ''}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${14 - m.missing} of 14${full ? '' : '<span class="pick">Choose</span>'}</span></div>${pattern(h, m.v.alt)}${full ? `<p class="rule">${rule(h)}, ${h.value} points</p>` : ''}
     ${slots(layout(card, m, V.game.hand, V.game.exposures[V.you]))}${full ? `<button class="btn small" data-act="pin" data-h="${m.v.hand}">${on ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : ''}</div>`;
 }
 const goals = c => `<h2>${c.pinned ? 'Your chosen hand' : 'Hands you\'re closest to'}</h2>${c.pinned ? goalCard(c.goal, c, true) + '<h2>Other hands within reach</h2>' : ''}${c.top.filter(m => !(c.pinned && m.v.hand === pin)).slice(0, c.pinned ? 2 : 3).map(m => goalCard(m, c, true)).join('') || '<p class="rule">No hand on the card fits your face-up sets any more. Play safe and try to stop the others.</p>'}<button class="btn wide" data-act="fullcard">See the whole card</button>`;
@@ -480,7 +423,7 @@ function render() {
   const scroll = [...app.querySelectorAll('.side,.pile')].map(e => e.scrollTop);
   const [p] = route();
   document.body.classList.toggle('playing', p === 't' && !!V?.game);
-  app.innerHTML = p === 'learn' ? learn() : p === 'card' ? cardPage() : p === 'edit' ? editCard() : p === 't' ? (V ? (V.game ? game() : lobby()) : '<div class="page"><p>Finding your table.</p></div>') : home();
+  app.innerHTML = p === 'learn' ? learn() : p === 'card' ? cardPage() : p === 't' ? (V ? (V.game ? game() : lobby()) : '<div class="page"><p>Finding your table.</p></div>') : home();
   app.querySelectorAll('.side,.pile').forEach((e, i) => { if (scroll[i]) e.scrollTop = scroll[i]; });
   const pile = app.querySelector('.pile'); if (pile && prev && V?.game && prev.game?.discards.length !== V.game.discards.length) pile.scrollTop = 1e6;
   if (key) [...app.querySelectorAll('[data-act]')].find(e => JSON.stringify(e.dataset) === key)?.focus({ preventScroll: true });
@@ -525,7 +468,7 @@ const A = {
   goals() { sheet(`<h2>Choose a hand</h2>${LEGEND.replace(' The tiles show one example.', ' Faded tiles are the ones you still need.')}<div class="side in-sheet">${goals(coach())}</div>`, { wide: true }); },
   fullcard() {
     const g = V.game, c = g && coach(), by = new Map(c?.top.map(m => [m.v.hand, m]));
-    sheet(`<h2>${esc(card.name || 'Practice card')}</h2>${LEGEND}${photosHtml(cards?.find(x => x.id === V.cardDef?.id), true)}<div class="cards">${cardList(card, h => { const m = by.get(h.id); return `<div class="hand${pin === h.id ? ' on' : ''}${m ? '' : ' out'}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${h.concealed ? 'C ' : ''}${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}</p>${prefs.guide === 'off' ? example(h) : m ? `<p class="have">You have ${14 - m.missing} of 14</p>${slots(layout(card, m, g.hand, g.exposures[V.you]))}<button class="btn small" data-act="pin" data-h="${h.id}">${pin === h.id ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : '<p class="have">Out of reach now</p>'}</div>`; })}</div>`, { wide: true });
+    sheet(`<h2>${esc(card.name || 'Practice card')}</h2>${LEGEND}<div class="cards">${cardList(card, h => { const m = by.get(h.id); return `<div class="hand${pin === h.id ? ' on' : ''}${m ? '' : ' out'}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${h.concealed ? 'C ' : ''}${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}</p>${prefs.guide === 'off' ? example(h) : m ? `<p class="have">You have ${14 - m.missing} of 14</p>${slots(layout(card, m, g.hand, g.exposures[V.you]))}<button class="btn small" data-act="pin" data-h="${h.id}">${pin === h.id ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : '<p class="have">Out of reach now</p>'}</div>`; })}</div>`, { wide: true });
   },
   next() { const L = LESSONS[lesson.i]; if (lesson.s < L.steps.length - 1) { lesson = { i: lesson.i, s: lesson.s + 1, pick: [], done: null }; finishIfEnd(); render(); scrollTo(0, 0); } else { markLesson(lesson.i); go('learn/' + (lesson.i + 1)); } },
   back() { if (lesson.s > 0) { lesson = { i: lesson.i, s: lesson.s - 1, pick: [], done: null }; render(); } else go('learn/' + (lesson.i - 1)); },
@@ -537,15 +480,9 @@ const A = {
     click(lesson.done ? 'mine' : 'tile'); render();
   },
   resettips() { store.set('tips', []); toast('The tips will show again in your next game.'); },
-noteoff() { store.set('noteOff', season()); render(); },
+  noteoff(d) { store.set('noteOff', d.c); render(); },
+  usecard(d) { store.set('card', d.c); toast(`${playable().find(c => c.id === d.c).name} chosen.`); render(); },
   playcard(d) { store.set('card', d.c); A.solo(); },
-  newcard() { go('edit/c' + Date.now().toString(36)); },
-  delcard() {
-    const c = editing();
-    sheet(`<h2>Remove ${esc(c.name)}?</h2><p>This deletes its ${c.hands.length} hands and ${c.photos.length} photos from the server. You can't undo it.</p><div class="btns"><button class="btn danger" data-act="delcardyes">Remove it</button><button class="btn" data-act="close" autofocus>Keep it</button></div>`);
-  },
-  async delcardyes() { const c = editing(); closeSheet(); if (await api(c.id, { method: 'DELETE' }, 'Card removed.')) { textDraft = null; go('card/practice'); } },
-  async delphoto(d) { if (await api(`${editing().id}/photos/${d.n}`, { method: 'DELETE' }, 'Photo removed.')) render(); },
   allcalls(d) { act({ type: 'allCalls', on: d.v === 'true' }); },
 };
 const markLesson = i => store.set('lessons', [...new Set([...store.get('lessons', []), i])]);
@@ -560,28 +497,15 @@ document.addEventListener('click', e => {
 document.addEventListener('dblclick', e => { const b = e.target.closest('[data-act="tile"]'); if (b && V?.game?.phase === 'turn' && V.game.turn === V.you) { sel = [+b.dataset.id]; A.discard(); } });
 document.addEventListener('input', e => {
   if (e.target.matches('[data-name]')) store.set('name', e.target.value.trim());
-  if (e.target.matches('[data-form="cardtext"] textarea')) { textDraft.text = e.target.value; $('#textnote').innerHTML = textNote(parseCardText(textDraft.text)); return; }
-  const f = e.target.closest('[data-form="hand"]');
-  if (f) { draft = { pattern: f.pattern.value, name: f.elements.name.value, section: f.section.value, value: +f.value.value || 25, shift: f.shift.checked, concealed: f.concealed.checked }; $('#preview').innerHTML = preview(); }
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.photo) { const files = [...el.files]; if (files.length) { toast('Adding your photos.'); addPhotos(el.dataset.photo, files); } }
   if (el.dataset.card) { store.set('card', el.value); if (el.dataset.card === 'table') { if (V.game) toast('The next hand will use that card.'); act({ type: 'opts', opts: { card: el.value } }); } else render(); }
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, k = f.dataset.form;
   if (k === 'name') { const n = f.elements.name.value.trim(); if (!n) return; store.set('name', n); const then = $('#sheet').then; closeSheet(); then?.(); }
   if (k === 'join') { const c = f.code.value.trim().toUpperCase(); if (c) go('t/' + c); }
-  if (k === 'hand') {
-    const c = editing(); try { compileCard({ hands: [{ ...draft }] }); } catch (x) { return toast(x.message); }
-    if (await saveCard(c, [...c.hands, draft], 'Hand added.')) { draft = { ...draft, pattern: '', name: '' }; render(); document.querySelector('[name=pattern]')?.focus(); }
-  }
-  if (k === 'cardtext') {
-    const t = parseCardText(textDraft.text); if (t.errors.length) return toast(`Fix ${t.errors[0].split(':')[0].toLowerCase()} first.`);
-    const c = editing(); const keep = textDraft; if (await saveCard(c, t.hands, 'Card saved.')) go('card/' + c.id); else textDraft = keep;
-  }
-  if (k === 'rename') { const c = editing(); if (await saveCard(c, c.hands, 'Card renamed.', f.elements.name.value)) render(); }
   if (k === 'login') {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: f.password.value }) }).catch(() => null);
     if (r?.ok) return boot(); toast((await r?.json().catch(() => null))?.error || "Couldn't reach the server. Try again.");

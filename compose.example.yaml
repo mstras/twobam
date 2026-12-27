@@ -2,7 +2,7 @@
 #   docker compose up -d
 services:
   twobam:
-    image: ghcr.io/mstras/twobam:${TWOBAM_VERSION:-0.2.0}
+    image: ghcr.io/mstras/twobam:${TWOBAM_VERSION:-0.3.0}
     container_name: twobam
     restart: unless-stopped
     init: true
