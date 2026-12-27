@@ -198,3 +198,19 @@ select{font:inherit;font-weight:650;color:inherit;min-height:44px;border:2px sol
 .secs{margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 24px}.secs div{padding:8px 0;border-top:1.5px solid var(--line)}.secs dt{font-weight:750}.secs dd{margin:0;color:var(--soft)}
 .links .ver{margin-left:auto;font-weight:500;color:var(--soft)}
 .cardopts{display:grid;gap:10px}.cardopt{display:grid;gap:2px;text-align:left;border:2px solid var(--ink);border-radius:12px;background:#fff;padding:14px 16px;cursor:pointer;min-height:64px}.cardopt b{font:400 21px/1.2 Caprasimo,serif}.cardopt span{color:var(--soft)}.cardopt:disabled{border-style:dashed;opacity:.6;cursor:default}
+
+/* arranging tiles */
+.rack button.t{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.rack.show button.t{touch-action:manipulation}
+.rack .dragging{z-index:5;transition:none!important;opacity:.93;cursor:grabbing;pointer-events:none}
+.gap-l::before,.gap-r::before{content:"";position:absolute;top:-3px;bottom:-3px;width:5px;border-radius:3px;background:var(--ink)}.gap-l::before{left:-5px}.gap-r::before{right:-5px}
+.lip>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.sorts{display:flex;gap:12px;align-items:center;white-space:nowrap;font-weight:500}.lip .sorts [aria-pressed=true]{text-decoration-thickness:3px;font-weight:800}
+/* the card beside the game */
+.dock{display:none}.wid{display:none}
+.withcard .opps,.withcard .mid,.withcard .side,.withcard .strip{display:none}
+.withcard .dock{display:block;grid-row:2/4;overflow-y:auto;min-height:0;background:var(--paper);border-radius:12px;padding:0 12px 12px;overscroll-behavior:contain}
+.dock .finder{margin:0 0 6px;gap:2px}.dock .chips{position:sticky;top:0;z-index:2;background:var(--paper);margin:0 -12px!important;padding:8px 12px!important;flex-wrap:nowrap;overflow-x:auto}
+.dock .finder{display:contents}.dock .chips button{min-height:40px;font-size:15px}.dock .count{min-height:0;font-size:15px;margin-bottom:6px}.fold summary{padding:8px 0;min-height:40px}.fold .finds{padding-bottom:8px}
+.dock .sheetcard section{background:#fff;margin-bottom:10px}.dock .sheetcard h2{font-size:19px;padding:7px 0 4px}.dock .ln{padding:8px 10px}.dock .more{padding-left:36px}
+@media(min-width:1000px){.nar{display:none}.wid{display:inline}.withcard .opps{display:grid}.withcard .mid{display:flex}.withcard .dock{grid-column:2;grid-row:1/5}.dock .sheetcard{columns:auto}}
+.dock .count.quiet{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.rack .dragging{opacity:1}
+@media(min-width:760px) and (max-width:999px) and (min-height:900px){.table.withcard{grid-template-rows:auto auto minmax(0,1fr) minmax(0,1.7fr) auto}.withcard .opps{display:grid}.withcard .mid{display:flex}.withcard .dock{grid-row:4}.withcard .nar{display:none}.withcard .wid{display:inline}.withcard .wid{font-size:0}.withcard .wid::after{content:"Hide card";font-size:16px}}

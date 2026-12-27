@@ -14,7 +14,8 @@ Two Bam teaches the game, then sits beside you while you play. Practice against 
 - **Play with friends** using a link or a 4-letter code. Computer players fill the empty seats.
 - **No timers.** The game waits for you, and saves itself if you close the page or restart the server.
 - **Easy-to-read tiles** with names and numbers on them, which you can turn off later.
-- **Look up any hand.** The card is laid out like a printed one. Filter it by section or tiles, and tap a line to see it in tiles.
+- **Your tiles, your way.** Drag tiles to arrange them, or sort by suit or by best hand.
+- **Look up any hand.** The card is laid out like a printed one. Filter it by section or tiles, and tap a line to see it in tiles. It can stay open while you play.
 - **Yearly cards.** Add a card file to your server and everyone can choose it. When a new year's card appears, the game offers it.
 - **Small and private.** One container, no database, no outside services.
 
@@ -47,7 +48,7 @@ Open `http://your-server:8236`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TWOBAM_VERSION` | `0.3.1` | Image version to run (sample compose file only) |
+| `TWOBAM_VERSION` | `0.4.0` | Image version to run (sample compose file only) |
 | `TWOBAM_PORT` | `8236` | Port on the host |
 | `TWOBAM_PASSWORD` | none | One shared password for everyone. Set it if the game is reachable from the internet. |
 | `TWOBAM_DATA` | `./data` | Where games and cards are saved |

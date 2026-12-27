@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.3.1 (unreleased)
+## 0.4.0 (2026-12-27)
+
+- Fixed: the game skipped some calls without asking, when it judged they wouldn't help. It now offers every legal call for a tile you hold. If you hold two but can't call, it says why. The menu has settings for more or fewer offers.
+- Arrange your tiles by dragging them. They stay where you put them until you sort again or a new hand starts.
+- Keep the card open while you play. It sits beside the table on a computer, and above your tiles on a phone. "Closest" lists the lines nearest to your tiles.
+
+## 0.3.1 (2026-12-27)
 
 - Starting a game or setting up a table now asks which card to play with.
 - The home page shows the version number, with a link to its release notes.

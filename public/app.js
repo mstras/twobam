@@ -112,6 +112,7 @@ function onState(m) {
     if (g.phase === 'over' && pg && pg.phase !== 'over' && g.result.type === 'win') click('win');
   }
   if (!$('#sheet').classList.contains('open') || $('#sheet').dataset.live) refreshSheet();
+  if (drag?.on) { held = true; return; } // don't pull a tile out of her hand mid-drag
   anim = true; render(); anim = false; maybeTip();
 }
 
@@ -192,7 +193,7 @@ const exposure = (e, seat, i, swaps) => {
 const seg = (name, value, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-act="${name}" data-v="${v}" aria-pressed="${String(v) === String(value)}">${l}</button>`).join('')}</div>`;
 
 /* ---------- pages ---------- */
-let homeTile = null, anim = false, creating = false;
+let cardView = store.get('cardView', false), homeTile = null, anim = false, creating = false;
 const HOME = [1, 11, 22, 28, 32, 34, 35];
 let version = '';
 function home() {
@@ -241,9 +242,9 @@ const look = { sec: '', want: new Set(), open: new Set(), key: '', card: null };
 const compiled = new WeakMap();
 const compiledCard = c => { if (c.variants) return c; if (!compiled.has(c)) compiled.set(c, compileCard(c)); return compiled.get(c); };
 const uses = (v, w) => v.groups.some(({ k }) => (/[1-9]/.test(w) ? k < 27 && k % 9 + 1 === +w : w === 'D' ? k > 30 && k < 34 : k === { F: 34, N: 27, E: 28, W: 29, S: 30, 0: 33 }[w]));
-function lookup(c, key) {
+function lookup(c, key, docked = false) {
   if (look.key !== key) Object.assign(look, { key, sec: '', want: new Set(), open: new Set() });
-  look.card = compiledCard(c);
+  look.card = compiledCard(c); look.docked = docked;
   return `<div id="lookup">${lookupBody()}</div>`;
 }
 function lookupBody() {
@@ -251,19 +252,21 @@ function lookupBody() {
   const secs = [...new Set(c.hands.map(h => h.section))], want = [...look.want];
   const fits = new Set(want.length ? c.variants.filter(v => want.every(w => uses(v, w))).map(v => v.hand) : c.hands.map(h => h.id));
   const nth = {};
-  const rows = c.hands.map(h => ({ h, n: nth[h.section] = (nth[h.section] || 0) + 1 })).filter(({ h }) => (!look.sec || h.section === look.sec) && fits.has(h.id));
+  const rows = c.hands.map(h => ({ h, n: nth[h.section] = (nth[h.section] || 0) + 1 })).filter(({ h }) => (!look.sec || look.sec === '*' || h.section === look.sec) && fits.has(h.id));
+  if (look.sec === '*' && co) { const at = new Map(co.top.map((m, i) => [m.v.hand, i])); const best = rows.filter(r => at.has(r.h.id)).sort((a, b) => at.get(a.h.id) - at.get(b.h.id)).slice(0, 8); rows.splice(0, rows.length, ...best); }
+  const closest = look.sec === '*' && co;
   const row = ({ h, n }) => {
     const open = look.open.has(h.id), alts = altsOf(h), m = near.get(h.id), named = !/, line \d+$/.test(h.name), guided = inGame && prefs.guide !== 'off';
     const more = open ? `<div class="more" id="more${h.id}">${alts.length > 2 ? `<p class="alts">${alts.map((_, i) => `<span>${pattern(h, i)}</span>`).join('')}</p>` : ''}
       ${guided && m ? `<p class="have">Your tiles</p>${slots(layout(c, m, V.game.hand, V.game.exposures[V.you]))}<button class="btn small" data-act="pin" data-h="${h.id}">${pin === h.id ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : `<p class="have">For example</p>${example(h)}`}
       <p class="rule">${h.concealed ? 'Concealed: draw every tile yourself, except the last one.' : 'Exposed: you can call discards for its sets of three or more.'}</p></div>` : '';
-    return `<li class="${open ? 'open' : ''}${pin === h.id && inGame ? ' aim' : ''}${guided && !m ? ' out' : ''}"><button type="button" class="ln" data-act="line" data-h="${h.id}" aria-expanded="${open}"><span class="no">${n}</span><span class="body">${pattern(h)}<span class="nt">${named ? `<b>${esc(h.name)}.</b> ` : ''}${h.note ? esc(h.note) : rule({ ...h, concealed: false })}</span></span><span class="pts"><i class="${h.concealed ? 'c' : 'x'}">${h.concealed ? 'C' : 'X'}</i> ${h.value}${guided ? `<small>${m ? `${14 - m.missing} of 14` : 'Out'}</small>` : ''}</span></button>${more}</li>`;
+    return `<li class="${open ? 'open' : ''}${pin === h.id && inGame ? ' aim' : ''}${guided && !m ? ' out' : ''}"><button type="button" class="ln" data-act="line" data-h="${h.id}" aria-expanded="${open}"><span class="no">${closest ? '' : n}</span><span class="body">${pattern(h)}<span class="nt">${named || closest ? `<b>${esc(h.name)}.</b> ` : ''}${h.note ? esc(h.note) : rule({ ...h, concealed: false })}</span></span><span class="pts"><i class="${h.concealed ? 'c' : 'x'}">${h.concealed ? 'C' : 'X'}</i> ${h.value}${guided ? `<small>${m ? `${14 - m.missing} of 14` : 'Out'}</small>` : ''}</span></button>${more}</li>`;
   };
   const filtered = look.sec || want.length;
-  return `<div class="finder"><div class="chips" role="group" aria-label="Section">${[['', 'All'], ...secs.map(x => [x, x])].map(([v, l]) => `<button type="button" data-act="sec" data-s="${esc(v)}" aria-pressed="${look.sec === v}">${esc(l)}</button>`).join('')}</div>
-    <p class="q">Find hands that use</p><div class="finds" role="group" aria-label="Find hands that use">${FINDS.map(([v, l, name]) => `<button type="button" data-act="find" data-w="${v}" aria-label="${name}" aria-pressed="${look.want.has(v)}">${l}</button>`).join('')}</div>
-    <p class="count" role="status">${rows.length} of ${c.hands.length} hands${filtered ? ' <button type="button" class="link" data-act="findclear">Show all</button>' : ''}</p></div>
-    ${rows.length ? `<div class="sheetcard">${secs.filter(x => rows.some(r => r.h.section === x)).map(x => `<section><h2>${esc(x)}</h2><ol>${rows.filter(r => r.h.section === x).map(row).join('')}</ol></section>`).join('')}</div>` : '<p class="none">No hand uses all of those together. Try removing one.</p>'}
+  return `<div class="finder"><div class="chips" role="group" aria-label="Section">${[...(co && prefs.guide !== 'off' ? [['*', 'Closest']] : []), ['', 'All'], ...secs.map(x => [x, x])].map(([v, l]) => `<button type="button" data-act="sec" data-s="${esc(v)}" aria-pressed="${look.sec === v}">${esc(l)}</button>`).join('')}</div>
+    ${look.docked ? `<details class="fold"${look.fold ? ' open' : ''}><summary>Find hands by tile${want.length ? `, ${want.length} chosen` : ''}</summary>` : '<p class="q">Find hands that use</p>'}<div class="finds" role="group" aria-label="Find hands that use">${FINDS.map(([v, l, name]) => `<button type="button" data-act="find" data-w="${v}" aria-label="${name}" aria-pressed="${look.want.has(v)}">${l}</button>`).join('')}</div>${look.docked ? '</details>' : ''}
+    <p class="count${look.docked && !want.length ? ' quiet' : ''}" role="status">${rows.length} of ${c.hands.length} hands${filtered ? ' <button type="button" class="link" data-act="findclear">Show all</button>' : ''}</p></div>
+    ${rows.length ? `<div class="sheetcard">${closest ? `<section><h2>Closest to your tiles</h2><ol>${rows.map(row).join('')}</ol></section>` : secs.filter(x => rows.some(r => r.h.section === x)).map(x => `<section><h2>${esc(x)}</h2><ol>${rows.filter(r => r.h.section === x).map(row).join('')}</ol></section>`).join('')}</div>` : '<p class="none">No hand uses all of those together. Try removing one.</p>'}
     <details class="key"><summary>How to read the card</summary>${LEGEND.replace(' The tiles show one example.', ' X means exposed, so you can call discards for its sets.')}</details>`;
 }
 const relook = focus => { const el = $('#lookup'); if (!el) return; const x = el.querySelector('.chips')?.scrollLeft; el.innerHTML = lookupBody(); el.querySelector('.chips').scrollLeft = x; [...el.querySelectorAll('[data-act]')].find(b => JSON.stringify(b.dataset) === focus)?.focus({ preventScroll: true }); };
@@ -312,6 +315,10 @@ function lobby() {
     ${tableOpts()}<button class="btn main wide" data-act="start">Deal the tiles</button></div>`;
 }
 
+// Her own arrangement: kept for the hand being played, and cleared by either sort button.
+let order = store.get('order');
+const orderKey = () => V.code + V.hand;
+const mineOrder = () => (order?.key === orderKey() ? order.ids : null);
 function sortHand(g, c) {
   const last = g.drew && g.phase === 'turn' && g.turn === V.you ? g.lastDrawn : null;
   const rank = id => { const k = kindOf(id); return k === JOKER ? -2 : k === 34 ? -1 : k; };
@@ -320,8 +327,52 @@ function sortHand(g, c) {
     const flat = layout(card, c.goal, ids, g.exposures[V.you]).flatMap(x => x.slots).filter(s => s.id != null && !s.exposed).map(s => s.id);
     ids = [...flat, ...ids.filter(id => !flat.includes(id))];
   }
+  const own = mineOrder();
+  if (own) { const placed = own.filter(id => g.hand.includes(id)); return { ids: [...placed, ...ids.filter(id => !placed.includes(id))], last: placed.includes(last) ? null : last }; }
   return { ids, last };
 }
+const rackIds = () => [...app.querySelectorAll('.rack .t')].map(e => +e.dataset.id);
+function moveTile(id, to) {
+  const ids = rackIds(), from = ids.indexOf(id); if (from < 0) return;
+  ids.splice(from, 1); ids.splice(Math.max(0, Math.min(ids.length, to > from ? to - 1 : to)), 0, id);
+  order = { key: orderKey(), ids }; store.set('order', order);
+}
+let drag = null, held = false, eatClick = false;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.rack .t'); if (!el || e.button > 0 || drag) return;
+  drag = { el, id: +el.dataset.id, x: e.clientX, y: e.clientY, pid: e.pointerId, on: false }; eatClick = false;
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.hypot(dx, dy) < 8) return;
+    if (!drag.el.isConnected) { const el = app.querySelector(`.rack .t[data-id="${drag.id}"]`); if (!el) { drag = null; return; } drag.el = el; }
+    drag.on = true; drag.el.classList.add('dragging'); try { drag.el.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    drag.spots = [...app.querySelectorAll('.rack .t')].map((el, i) => { const b = el.getBoundingClientRect(); return { el, i, x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
+  }
+  drag.el.style.transform = `translate(${dx}px,${dy}px) scale(1.06)`;
+  const near = drag.spots.reduce((a, b) => (Math.hypot(b.x - e.clientX, (b.y - e.clientY) * 1.6) < Math.hypot(a.x - e.clientX, (a.y - e.clientY) * 1.6) ? b : a));
+  const after = e.clientX > near.x;
+  drag.spots.forEach(s => s.el.classList.remove('gap-l', 'gap-r'));
+  drag.to = near.el === drag.el ? null : near.i + (after ? 1 : 0);
+  if (drag.to != null) near.el.classList.add(after ? 'gap-r' : 'gap-l');
+});
+function endDrag(e, drop) {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const d = drag; drag = null; if (!d.on) return;
+  eatClick = true; setTimeout(() => { eatClick = false; }, 60);
+  if (drop && d.to != null && V?.game?.hand.includes(d.id)) { moveTile(d.id, d.to); click('tile'); }
+  render(); if (held) { held = false; maybeTip(); }
+}
+document.addEventListener('pointerup', e => endDrag(e, true));
+document.addEventListener('pointercancel', e => endDrag(e, false));
+document.addEventListener('click', e => { if (eatClick) { eatClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener('keydown', e => {
+  const el = e.target.closest?.('.rack .t'); if (!el || !e.shiftKey || !/^Arrow(Left|Right)$/.test(e.key)) return;
+  e.preventDefault(); const id = +el.dataset.id, at = rackIds().indexOf(id);
+  moveTile(id, e.key === 'ArrowLeft' ? at - 1 : at + 2); render();
+});
 const goalUse = (g, c) => new Set(c.goal ? layout(card, c.goal, g.hand, g.exposures[V.you]).flatMap(x => x.slots).filter(s => s.id != null).map(s => s.id) : []);
 
 function goalCard(m, c, full) {
@@ -363,7 +414,11 @@ function guide(g, c) {
       return out(win ? `${kindName(k)} completes your hand!` : `${who} discarded ${kindName(k)}. Do you want it?`, win ? 'Call it to win.' : on ? (adv.n ? `Yes, call it for a ${GROUP_NAMES[adv.n]}. ${esc(adv.why)}` : `I'd skip it. ${esc(adv.why)}`) : 'If you call it, the set goes face up.',
         `${win ? '<button class="btn main shine" data-act="call" data-c="mahjong">Mahjong!</button>' : ''}${g.call.options.filter(o => o.type === 'expose').map(o => `<button class="btn ${on && !win && adv.n === o.n ? 'main' : ''}" data-act="call" data-c="expose" data-n="${o.n}">Call for a ${GROUP_NAMES[o.n]}</button>`).join('')}<button class="btn ${on && !win && !adv.n ? 'main' : ''}" data-act="call" data-c="pass">Skip</button>${win ? '' : askBtn}`);
     }
-    const w = V.seats.filter((s, i) => g.call.waiting[i] && !s.bot);
+    const w = V.seats.filter((s, i) => g.call.waiting[i] && !s.bot), held = g.call.by === you ? 0 : g.hand.filter(id => kindOf(id) === k).length;
+    if (held && k !== JOKER && !w.length && prefs.guide !== 'off') {
+      if (held >= 2) return out(`${who} discarded ${kindName(k)}`, `You hold ${held}, but no line on the card uses that set${g.exposures[you].length ? ' with the sets you have face up' : ''}, so you can't call it.`);
+      if (!g.hand.some(id => kindOf(id) === JOKER)) return out(`${who} discarded ${kindName(k)}`, "It would only make a pair, and you can't call for a pair unless it wins you the hand.");
+    }
     return out(`${who} discarded ${kindName(k)}`, w.length ? `Waiting for ${w.map(s => esc(s.name)).join(' and ')} to decide.` : k === JOKER ? "A discarded joker can't be called." : 'Nobody has called it yet.');
   }
   const l = g.log.filter(x => x.seat != null).at(-1);
@@ -383,16 +438,17 @@ function game() {
     return `<section class="opp seat${o}${active ? ' active' : ''}"><div class="who"><b>${esc(s.name)}</b><span>${s.here ? `${g.counts[i]} tiles` : 'Away'}</span></div><div class="exps">${g.exposures[i].map((e, x) => exposure(e, i, x, g.swaps)).join('')}</div></section>`; };
   const lastD = g.discards.at(-1), latest = lastD ? lastD.id : null;
   const disc = g.discards.filter(d => d.id !== latest), isNew = anim && latest != null && pg && pg.discards.length < g.discards.length;
-  return `<div class="table"><header class="bar"><button class="btn ghosty" data-act="menu">Menu</button><span class="wall"><b>${g.wall}</b> tiles left</span><button class="btn ghosty" data-act="fullcard">Card</button></header>
+  return `<div class="table${cardView ? ' withcard' : ''}"><header class="bar"><button class="btn ghosty" data-act="menu">Menu</button><span class="wall"><b>${g.wall}</b> tiles left</span><button class="btn ghosty" data-act="fullcard" aria-pressed="${cardView}">${cardView ? '<span class="nar">Table</span><span class="wid">Best hands</span>' : 'Card'}</button></header>
     <div class="opps">${opp(3)}${opp(2)}${opp(1)}</div>
     <section class="mid" aria-label="Discards"><div class="now${latest == null ? ' none' : ''}">${latest != null ? tile(kindOf(latest), { cls: 'big' + (isNew ? ' drop' : '') }) + `<span>${lastD.seat === you ? 'You' : esc(V.seats[lastD.seat].name)}</span>` : ''}</div>
       <div class="pile">${disc.length ? disc.map(d => tile(kindOf(d.id))).join('') : `<p>${latest != null ? '' : g.phase === 'turn' ? 'Discards land here.' : 'Trade tiles before play starts.'}</p>`}</div></section>
     <aside class="side">${prefs.guide === 'off' ? '<p class="rule">The guide is off. Turn it on in the menu.</p><button class="btn wide" data-act="fullcard">See the whole card</button>' : goals(c)}</aside>
+    ${cardView ? `<section class="dock" aria-label="${esc(card.name || 'Practice card')}">${lookup(card, 'game' + (V.cardDef?.id || 'practice'), true)}</section>` : ''}
     <div class="me"><section class="guide" aria-live="polite">${guide(g, c)}</section>
       ${prefs.guide !== 'off' && c.goal ? `<button class="strip" data-act="goals" aria-label="${c.pinned ? 'Your chosen hand' : 'Your closest hand'}: ${esc(card.hands[c.goal.v.hand].name)}. Choose a hand">${goalCard(c.goal, c, false)}</button>` : ''}
       ${g.exposures[you].length ? `<div class="mine">${g.exposures[you].map((e, x) => exposure(e, you, x, g.swaps)).join('')}</div>` : ''}
       <div class="rack n${ids.length + (last != null ? 1 : 0)}"><div class="tiles" style="--n:${ids.length + (last != null ? 1 : 0)};--h:${(n => (n <= 8 ? n : Math.ceil(n / 2)))(ids.length + (last != null ? 1 : 0))}">${ids.map(handTile).join('')}${last != null ? handTile(last).replace('class="t ', 'class="t drawn ') : ''}</div>
-      <div class="lip"><span>${esc(V.seats[you].name)}${V.seats[you].score ? `, ${V.seats[you].score} points` : ''}</span><button class="link" data-act="sort">${prefs.sort === 'suit' ? 'Sort by best hand' : 'Sort by suit'}</button></div></div></div></div>`;
+      <div class="lip"><span>${esc(V.seats[you].name)}${V.seats[you].score ? `, ${V.seats[you].score} points` : ''}</span><span class="sorts">Sort by <button class="link" data-act="sort" data-by="suit" aria-pressed="${!mineOrder() && prefs.sort === 'suit'}">suit</button><button class="link" data-act="sort" data-by="hand" aria-pressed="${!mineOrder() && prefs.sort === 'hand'}">best hand</button></span></div></div></div></div>`;
 }
 
 function resultHtml() {
@@ -432,7 +488,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').datase
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4200); }
 
 const TIPS = {
-  charleston: ['First, trade some tiles', 'This is the Charleston. You pass three tiles you don\'t need to the right, then across, then to the left, and get three back each time. Tiles with a small coral dot aren\'t part of your closest hand, so start with those.'],
+  charleston: ['First, trade some tiles', 'This is the Charleston. You pass three tiles you don\'t need to the right, then across, then to the left, and get three back each time. Tiles with a small coral dot aren\'t part of your closest hand, so start with those. You can drag your tiles to arrange them any way you like.'],
   courtesy: ['One last trade', 'You and the player across from you can swap up to three more tiles. If you pick different amounts, the smaller number is used.'],
   turn: ['Your turn', 'You have 14 tiles now, so one has to go. Tap a tile to lift it, then press Discard. The guide marks the one it would let go.'],
   call: ['You can take this tile', 'You already hold the rest of a set. Calling puts that set face up on the table, so it\'s fine to skip and wait. You can change its size until you discard. Nobody is timing you.'],
@@ -453,17 +509,17 @@ const settingsHtml = () => `<h2>${V ? 'Menu' : 'Settings'}</h2><div class="set-l
   <div><b>Guide</b>${seg('p-guide', prefs.guide, [['full', 'Always on'], ['ask', 'When I ask'], ['off', 'Off']])}</div>
   <div><b>Names on tiles</b>${seg('p-labels', prefs.labels, [['true', 'Show'], ['false', 'Hide']])}</div>
   <div><b>Sound</b>${seg('p-sound', prefs.sound, [['true', 'On'], ['false', 'Off']])}</div>
-  ${V ? `<div><b>Ask me about</b>${seg('allcalls', V.allCalls, [['false', 'Useful calls'], ['true', 'Every call']])}</div>` : ''}</div>
+  ${V ? `<div><b>Offer me a call when</b>${seg('calls', V.calls, [['match', 'I hold the tile'], ['every', 'Any legal call'], ['helpful', 'It helps me']])}</div>` : ''}</div>
   ${V ? `<h3>This table</h3>${tableOpts()}<p class="rule">Changes to the Charleston or the card start with the next hand.</p><div class="btns"><button class="btn" data-act="share">Invite someone</button><a class="btn" href="#">Home, keep this game</a><button class="btn danger" data-act="leave">Leave the table</button></div>` : `<label class="field">Your name<input data-name value="${esc(store.get('name', ''))}" maxlength="18"></label><div class="btns"><button class="btn" data-act="resettips">Show the first-time tips again</button></div>`}`;
 
 /* ---------- render and events ---------- */
 function render() {
   const f = document.activeElement?.closest?.('#app [data-act]'), key = f && JSON.stringify(f.dataset);
-  const scroll = [...app.querySelectorAll('.side,.pile')].map(e => e.scrollTop);
+  const boxes = ['.side', '.pile', '.dock', '.dock .chips'], scroll = boxes.map(q => { const e = app.querySelector(q); return e && [e.scrollTop, e.scrollLeft]; });
   const [p] = route();
   document.body.classList.toggle('playing', p === 't' && !!V?.game);
   app.innerHTML = p === 'learn' ? learn() : p === 'card' ? cardPage() : p === 't' ? (V ? (V.game ? game() : lobby()) : '<div class="page"><p>Finding your table.</p></div>') : home();
-  app.querySelectorAll('.side,.pile').forEach((e, i) => { if (scroll[i]) e.scrollTop = scroll[i]; });
+  boxes.forEach((q, i) => { const e = scroll[i] && app.querySelector(q); if (e) [e.scrollTop, e.scrollLeft] = scroll[i]; });
   const pile = app.querySelector('.pile'); if (pile && prev && V?.game && prev.game?.discards.length !== V.game.discards.length) pile.scrollTop = 1e6;
   if (key) [...app.querySelectorAll('[data-act]')].find(e => JSON.stringify(e.dataset) === key)?.focus({ preventScroll: true });
 }
@@ -513,10 +569,10 @@ const A = {
   swap(d) { act({ type: 'swap', seat: +d.seat, index: +d.index }); },
   resize(d) { act({ type: 'resize', n: +d.n }); },
   ask() { asked = true; render(); },
-  sort() { setPref('sort', prefs.sort === 'suit' ? 'hand' : 'suit'); },
+  sort(d) { order = null; store.set('order', null); setPref('sort', d.by); },
   pin(d) { pin = pin === +d.h ? null : +d.h; closeSheet(); render(); },
   goals() { sheet(`<h2>Choose a hand</h2>${LEGEND.replace(' The tiles show one example.', ' Faded tiles are the ones you still need.')}<div class="side in-sheet">${goals(coach())}</div>`, { wide: true }); },
-  fullcard() { sheet(`<h2>${esc(card.name || 'Practice card')}</h2>${lookup(card, 'game' + (V?.cardDef?.id || 'practice'))}`, { wide: true }); },
+  fullcard() { cardView = $('#sheet').classList.contains('open') || !cardView; store.set('cardView', cardView); closeSheet(); render(); },
   line(d) { const h = +d.h; look.open.has(h) ? look.open.delete(h) : look.open.add(h); relook(JSON.stringify(d)); },
   sec(d) { look.sec = d.s; relook(JSON.stringify(d)); },
   find(d) { look.want.has(d.w) ? look.want.delete(d.w) : look.want.add(d.w); relook(JSON.stringify(d)); },
@@ -534,7 +590,7 @@ const A = {
   noteoff(d) { store.set('noteOff', d.c); render(); },
   usecard(d) { store.set('card', d.c); toast(`${playable().find(c => c.id === d.c).name} chosen.`); render(); },
   playcard(d) { store.set('card', d.c); named(() => begin(d.c, true)); },
-  allcalls(d) { act({ type: 'allCalls', on: d.v === 'true' }); },
+  calls(d) { act({ type: 'calls', mode: d.v }); },
 };
 const markLesson = i => store.set('lessons', [...new Set([...doneLessons(), LESSONS[i].id])]);
 const finishIfEnd = () => { if (LESSONS[lesson.i].steps[lesson.s].end) markLesson(lesson.i); };
@@ -545,6 +601,7 @@ document.addEventListener('click', e => {
   if (a.startsWith('o-')) { const v = b.dataset.v; return act({ type: 'opts', opts: { [a.slice(2)]: v === 'true' ? true : v === 'false' ? false : v } }); }
   A[a]?.(b.dataset);
 });
+document.addEventListener('toggle', e => { if (e.target.matches?.('.dock .fold')) look.fold = e.target.open; }, true);
 document.addEventListener('dblclick', e => { const b = e.target.closest('[data-act="tile"]'); if (b && V?.game?.phase === 'turn' && V.game.turn === V.you) { sel = [+b.dataset.id]; A.discard(); } });
 document.addEventListener('input', e => {
   if (e.target.matches('[data-name]')) store.set('name', e.target.value.trim());

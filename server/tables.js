@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { readFile, writeFile, rename, mkdir, readdir, stat } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileCard, DEFAULT_CARD } from '../public/shared/engine.js';
+import { compileCard, DEFAULT_CARD, kindOf, JOKER } from '../public/shared/engine.js';
 import { parseCardText } from '../public/shared/cardtext.js';
 import * as G from './game.js';
 
@@ -151,7 +151,7 @@ export class Tables {
     if (i < 0) throw new RuleError("You aren't sitting at this table.");
     if (m.type === 'start') return this.start(t);
     if (m.type === 'opts') { if (t.host !== token) throw new RuleError('Only the host can change the table.'); this.setOpts(t, m.opts); return this.after(t); }
-    if (m.type === 'allCalls') { t.seats[i].all = !!m.on; return this.after(t); }
+    if (m.type === 'calls') { if (['match', 'every', 'helpful'].includes(m.mode)) t.seats[i].calls = m.mode; return this.after(t); }
     if (!g) throw new RuleError("The hand hasn't started yet.");
     const card = this.cardFor(t);
     if (m.type === 'pass') G.pass(g, i, Array.isArray(m.ids) ? m.ids.slice(0, 5) : []);
@@ -169,8 +169,16 @@ export class Tables {
     if (g?.phase === 'over' && !t.paid) { t.paid = true; g.result.delta?.forEach((d, i) => { t.seats[i].score += d; }); }
     if (g?.phase === 'call' && g.call.at == null) {
       g.call.at = Date.now();
-      // Skip prompts that couldn't help, unless the player asked to see every call.
-      t.seats.forEach((s, i) => { if (!g.call.answers[i] && !s.bot && !s.all && !G.usefulCall(g, i, this.cardFor(t))) G.answer(g, i, { type: 'pass' }); });
+      // Offer every legal call when the player holds the tile. Calls made only of jokers are offered if they'd help,
+      // unless the player asked for every legal call. "Helpful" offers just the calls worth making.
+      const k = kindOf(g.call.id), card = this.cardFor(t);
+      t.seats.forEach((s, i) => {
+        if (s.bot || i === g.call.by) return;
+        const held = g.hands[i].filter(x => kindOf(x) === k).length, mode = s.calls || (s.all ? 'every' : 'match');
+        if (!g.call.answers[i] && mode !== 'every' && !(mode === 'match' && held) && !G.usefulCall(g, i, card)) G.answer(g, i, { type: 'pass' });
+        // Holding two but unable to call is confusing, so leave time to read why.
+        if (!g.call.options[i].length && held >= 2 && k !== JOKER) g.call.explain = true;
+      });
     }
     this.touch(t); this.broadcast(t); this.tick(t);
   }
@@ -199,7 +207,7 @@ export class Tables {
     } else if (g.phase === 'call') {
       const todo = s4.filter(i => !g.call.answers[i] && this.auto(t, i));
       if (todo.length) return later(10, () => todo.forEach(i => G.bot.answer(g, i, card, level)));
-      if (G.callReady(g)) return later(Math.max(0, g.call.at + pace * 0.75 - Date.now()), () => G.resolveCall(g, card));
+      if (G.callReady(g)) return later(Math.max(0, g.call.at + pace * 0.75 + (g.call.explain ? 3500 : 0) - Date.now()), () => G.resolveCall(g, card));
     }
     if (t.seats.some(s => !s.bot && !s.socks.size)) later(5000); // check again for someone who has wandered off
   }
@@ -220,7 +228,7 @@ export class Tables {
     const g = t.game, over = g?.phase === 'over';
     return {
       type: 'state', code: t.code, you: me, host: t.seats[me].token === t.host, solo: t.solo, opts: t.opts, hand: t.hand, cards: this.playable(),
-      cardDef: t.cardDef, allCalls: t.seats[me].all,
+      cardDef: t.cardDef, calls: t.seats[me].calls || (t.seats[me].all ? 'every' : 'match'),
       seats: t.seats.map(s => ({ name: s.name, bot: s.bot, here: s.bot || s.socks.size > 0, score: s.score })),
       game: g && {
         phase: g.phase, east: g.east, turn: g.turn, step: g.step, wall: g.wall.length, drew: g.drew,
