@@ -1,8 +1,11 @@
 // Plays many computer-only hands and checks the rules hold. Usage: node server/simulate.js [hands] [level]
 import { compileCard, DEFAULT_CARD, kindOf, JOKER, measure, countKinds } from '../public/shared/engine.js';
+import { readFileSync } from 'node:fs';
+import { parseCardText } from '../public/shared/cardtext.js';
 import * as G from './game.js';
 const N = +process.argv[2] || 200, level = process.argv[3] || 'steady';
-const card = compileCard(DEFAULT_CARD);
+const file = process.argv[4]; // optional card file to test
+const card = compileCard(file ? parseCardText(readFileSync(file, "utf8")) : DEFAULT_CARD);
 const stats = { win: 0, wall: 0, self: 0, turns: 0 }, hands = {};
 const check = g => {
   const all = [...g.wall, ...g.hands.flat(), ...g.exposures.flat().flatMap(e => e.tiles), ...g.discards.map(d => d.id)];
@@ -21,8 +24,10 @@ for (let i = 0; i < N; i++) {
     else if (g.phase === 'charleston' || g.phase === 'courtesy') {
       const blind = (g.step === 2 || g.step === 5) && g.phase === 'charleston';
       for (let s = 0; s < 4; s++) if (blind && (i + s) % 3 === 0 || i % 17 === 0 && blind) G.pass(g, s, g.hands[s].filter(t => kindOf(t) !== JOKER).slice(0, i % 3)); else G.bot.pass(g, s, card, level);
-    } else if (g.phase === 'turn') G.bot.turn(g, g.turn, card, level);
+    } else if (g.phase === 'turn' && i % 3 === 0 && !g.tried && G.resizesFor(g, g.turn, card).length) { g.tried = true; G.resize(g, g.turn, G.resizesFor(g, g.turn, card)[0], card); stats.resized = (stats.resized || 0) + 1; }
+    else if (g.phase === 'turn') G.bot.turn(g, g.turn, card, level);
     else { for (let s = 0; s < 4; s++) if (!g.call.answers[s]) G.bot.answer(g, s, card, level); G.resolveCall(g, card); }
+    if (g.phase === 'call') g.tried = false;
     check(g);
   }
   stats[g.result.type]++; stats.turns += g.discards.length;

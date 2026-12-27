@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 (2026-12-26)
+
+- Lessons take their examples from the newest yearly card on the server, with a new lesson about that card and one about playing at a real table. New players also start on that card.
+- A called set can be made bigger or smaller until you discard, as the League's rules allow.
+- Yearly cards are now files in the server's `cards` folder. Players can choose a card but can't add, edit or upload one.
+- A new card view, laid out like the printed card. Filter it by section or by the tiles a hand uses, and tap a line to see it in tiles. During a game it also shows how close you are to each hand.
+- When a new year's card is added, the home page offers it to everyone.
+- Hands can have several versions on one line, joined with "or" as on a printed card, and a short note.
+- Cards typed into 0.1.0 or 0.2.0 are turned into files automatically. Photos added in 0.2.0 are no longer shown.
+
 ## 0.2.0 (2026-12-26)
 
 - Card lines are shown wherever you choose a hand: in the first lesson, in your closest hand during play, and in the new "Choose a hand" view.

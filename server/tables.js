@@ -1,9 +1,10 @@
 // Tables: seats, timing, computer players and what each person is allowed to see.
 import { randomInt } from 'node:crypto';
-import { readFile, writeFile, rename, mkdir, unlink } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir, readdir, stat } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileCard, DEFAULT_CARD } from '../public/shared/engine.js';
+import { parseCardText } from '../public/shared/cardtext.js';
 import * as G from './game.js';
 
 const { RuleError } = G;
@@ -16,7 +17,7 @@ const clean = (s, max = 18) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '')
 export class Tables {
   constructor(dir) { this.dir = dir; this.map = new Map(); this.timers = new Map(); this.dirty = false; this.cards = new Map(); }
   get file() { return join(this.dir, 'tables.json'); }
-  get cardsFile() { return join(this.dir, 'cards.json'); }
+  get cardsDir() { return join(this.dir, 'cards'); }
 
   async load() {
     await mkdir(this.dir, { recursive: true });
@@ -43,64 +44,46 @@ export class Tables {
   flush() { writeFileSync(this.file + '.end', this.serialise()); renameSync(this.file + '.end', this.file); }
   sweep() { for (const [c, t] of this.map) if (Date.now() - t.touched > KEEP_MS) { this.map.delete(c); this.dirty = true; } }
 
-  /* ---- the card library: one card per year, plus any others ---- */
+  /* ---- cards: text files the server's owner puts in the cards folder, such as cards/2027.txt ---- */
   async loadCards() {
-    let list = null;
-    try { list = JSON.parse(await readFile(this.cardsFile, 'utf8')); }
-    catch (e) { if (e.code !== 'ENOENT') { console.error('Could not read cards.json:', e.message); await rename(this.cardsFile, this.cardsFile + '.bad').catch(() => {}); } }
-    if (!list) { // 0.1.0 kept a single card in card.json
-      try { const old = JSON.parse(await readFile(join(this.dir, 'card.json'), 'utf8')); if (old.hands?.length) list = [{ ...old, id: 'own', year: null, photos: [] }]; }
-      catch (e) { if (e.code !== 'ENOENT') console.error('Could not read card.json:', e.message); }
+    await mkdir(this.cardsDir, { recursive: true });
+    // 0.1.0 and 0.2.0 kept cards as JSON. Turn those into files once.
+    for (const old of ['cards.json', 'card.json']) {
+      try {
+        const raw = JSON.parse(await readFile(join(this.dir, old), 'utf8'));
+        for (const c of Array.isArray(raw) ? raw : [raw]) if (c.hands?.length) {
+          const base = c.year ? String(c.year) : clean(c.name, 40).replace(/[^\w -]/g, '').trim() || 'My card';
+          let sec = null;
+          const text = c.hands.map(h => (h.section !== sec ? `\n# ${sec = h.section}\n` : '') + [h.pattern, h.value, h.shift && 'run', h.concealed && 'concealed', !/^Hand \d+$/.test(h.name) && h.name].filter(Boolean).join(' | ')).join('\n');
+          await writeFile(join(this.cardsDir, base + '.txt'), text.trim() + '\n', { flag: 'wx' }).catch(e => { if (e.code !== 'EEXIST') throw e; });
+        }
+        await rename(join(this.dir, old), join(this.dir, old + '.imported'));
+      } catch (e) { if (e.code !== 'ENOENT') console.error(`Could not import ${old}:`, e.message); }
     }
-    for (const c of list || []) try { this.cards.set(c.id, { ...this.cleanCard(c.id, c), photos: c.photos || [] }); } catch (e) { console.error(`Skipping card ${c.name}:`, e.message); }
+    await this.scanCards();
+    setInterval(() => this.scanCards().catch(e => console.error('Could not read the cards folder:', e.message)), 20_000).unref();
   }
-  cleanCard(id, raw) {
-    if (!/^[a-z0-9]{1,20}$/.test(id) || id === 'practice') throw new RuleError("That card can't be saved.");
-    if (!raw || !Array.isArray(raw.hands) || raw.hands.length > 200) throw new RuleError('A card can have up to 200 hands.');
-    const year = Number.isInteger(raw.year) && raw.year > 1936 && raw.year < 2200 ? raw.year : null;
-    const card = {
-      id, year, name: clean(raw.name, 40) || (year ? `${year} card` : 'My card'),
-      hands: raw.hands.map((h, i) => ({
-        section: clean(h.section, 40) || 'Hands', name: clean(h.name, 40) || `Hand ${i + 1}`,
-        pattern: clean(h.pattern, 60), shift: !!h.shift, concealed: !!h.concealed, value: Math.min(500, Math.max(1, Math.round(+h.value) || 25)),
-      })),
-    };
-    if (card.hands.length) try { compileCard(card); } catch (e) { throw new RuleError(e.message); }
-    return card;
+  async scanCards() {
+    const files = (await readdir(this.cardsDir)).filter(f => /^[^.].*\.txt$/i.test(f)).sort().slice(0, 40);
+    const stats = await Promise.all(files.map(f => stat(join(this.cardsDir, f)).catch(() => null)));
+    const sig = files.map((f, i) => `${f}:${stats[i]?.mtimeMs}:${stats[i]?.size}`).join('|');
+    if (sig === this.cardSig) return;
+    this.cardSig = sig;
+    const next = new Map();
+    for (const [i, f] of files.entries()) {
+      try {
+        if (!stats[i]?.isFile() || stats[i].size > 200_000) continue;
+        const base = f.replace(/\.txt$/i, ''), year = /^\d{4}$/.test(base) ? +base : null;
+        const id = year ? 'y' + year : 'c' + base.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18);
+        const { hands, errors } = parseCardText(await readFile(join(this.cardsDir, f), 'utf8'));
+        errors.slice(0, 10).forEach(e => console.error(`cards/${f}, ${e}`));
+        if (hands.length) { next.set(id, { id, year, name: year ? `${year} card` : clean(base, 40), hands }); console.log(`Loaded cards/${f}: ${hands.length} hands${errors.length ? `, ${errors.length} skipped` : ''}`); }
+      } catch (e) { console.error(`Could not read cards/${f}:`, e.message); }
+    }
+    this.cards = next; this.refreshCards();
   }
-  async writeCards() {
-    // One write at a time, so two people saving at once can't mix files.
-    this.cardWrite = (this.cardWrite || Promise.resolve()).catch(() => {}).then(async () => {
-      await writeFile(this.cardsFile + '.tmp', JSON.stringify([...this.cards.values()], null, 2)); await rename(this.cardsFile + '.tmp', this.cardsFile);
-    });
-    await this.cardWrite;
-  }
-  async saveCard(id, raw) {
-    const card = this.cleanCard(id, raw), old = this.cards.get(id);
-    if (!old && this.cards.size >= 40) throw new RuleError('There are already 40 cards. Remove one first.');
-    this.cards.set(id, { ...card, photos: old?.photos || [] });
-    await this.writeCards(); this.refreshCards(); return this.cards.get(id);
-  }
-  photoFile(id, n) { return join(this.dir, `card-${id}-${n}.jpg`); }
-  async addPhoto(id, year, bytes) {
-    if (!(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) throw new RuleError("That photo couldn't be read.");
-    const c = this.cards.get(id) || { ...this.cleanCard(id, { year, hands: [] }), photos: [] };
-    if (c.photos.length >= 6) throw new RuleError('A card can have six photos. Remove one first.');
-    const n = Date.now();
-    await writeFile(this.photoFile(id, n), bytes);
-    c.photos.push(n); this.cards.set(id, c); await this.writeCards(); return c;
-  }
-  async removePhoto(id, n) {
-    const c = this.cards.get(id); if (!c?.photos.includes(n)) return c;
-    c.photos = c.photos.filter(x => x !== n); await unlink(this.photoFile(id, n)).catch(() => {}); await this.writeCards(); return c;
-  }
-  async removeCard(id) {
-    const c = this.cards.get(id); if (!c) return;
-    for (const n of c.photos) await unlink(this.photoFile(id, n)).catch(() => {});
-    this.cards.delete(id); await this.writeCards(); this.refreshCards();
-  }
-  playable() { return [...this.cards.values()].filter(c => c.hands.length).sort((a, b) => (b.year || 0) - (a.year || 0)).map(c => ({ id: c.id, name: c.name })); }
-  refreshCards() { for (const t of this.map.values()) { if (t.opts.card !== 'practice' && !this.cards.get(t.opts.card)?.hands.length) t.opts.card = 'practice'; this.broadcast(t); } }
+  playable() { return [...this.cards.values()].sort((a, b) => (b.year || 0) - (a.year || 0)).map(c => ({ id: c.id, name: c.name })); }
+  refreshCards() { for (const t of this.map.values()) { if (t.opts.card !== 'practice' && !this.cards.has(t.opts.card)) t.opts.card = 'practice'; this.broadcast(t); } }
   cardFor(t) { return t.cardDef ? (t.cardDef === this.lastDef ? this.lastCompiled : (this.lastDef = t.cardDef, this.lastCompiled = compileCard(t.cardDef))) : this.practice; }
 
   /* ---- seating ---- */
@@ -176,6 +159,7 @@ export class Tables {
     else if (m.type === 'discard') G.discard(g, i, m.id, card);
     else if (m.type === 'answer') G.answer(g, i, { type: String(m.call), n: m.n });
     else if (m.type === 'swap') G.swap(g, i, m.seat | 0, m.index | 0);
+    else if (m.type === 'resize') G.resize(g, i, m.n, card);
     else if (m.type === 'mahjong') G.declare(g, i, card);
     else throw new RuleError('Unknown move.');
     this.after(t);
@@ -243,7 +227,7 @@ export class Tables {
         hand: g.hands[me], counts: g.hands.map(h => h.length), exposures: g.exposures, discards: g.discards,
         lastDrawn: g.turn === me ? g.lastDrawn : null, received: g.received[me],
         passed: g.passes.map(Boolean), votes: g.votes.map(v => v !== null), stoppedBy: g.stoppedBy ?? null,
-        swaps: G.swapsFor(g, me),
+        swaps: G.swapsFor(g, me), resizes: G.resizesFor(g, me, this.cardFor(t)), resizing: g.called && g.turn === me ? g.exposures[me][g.called.index]?.k : null,
         call: g.call && { id: g.call.id, by: g.call.by, options: g.call.answers[me] ? [] : g.call.options[me], waiting: g.call.answers.map(a => !a) },
         result: g.result, log: g.log.slice(-12),
         reveal: over ? g.hands : null,

@@ -100,7 +100,7 @@ export function discard(g, seat, id, card) {
   need(i >= 0, "You don't have that tile.");
   g.hands[seat].splice(i, 1);
   g.discards.push({ id, seat });
-  g.lastDrawn = null;
+  g.lastDrawn = null; g.called = null;
   log(g, seat, `discards ${kindName(kindOf(id))}`);
   const options = [[], [], [], []];
   const k = kindOf(id);
@@ -135,8 +135,28 @@ export function resolveCall(g, card) {
   g.discards.pop();
   g.hands[caller] = g.hands[caller].filter(t => !take.includes(t));
   g.exposures[caller].push({ k, n, tiles: [id, ...take] });
+  g.called = { index: g.exposures[caller].length - 1, id };
   log(g, caller, `calls ${kindName(k)} for a ${GROUP_NAMES[n]}`);
   g.turn = caller; g.phase = 'turn'; g.drew = false; g.lastDrawn = null; g.call = null;
+}
+
+// The card's rule: the caller may change the number of tiles in the set until they discard.
+function reopened(g, seat) {
+  const e = g.exposures[seat][g.called.index];
+  return { k: e.k, now: e.n, hand: [...g.hands[seat], ...e.tiles.filter(t => t !== g.called.id)], others: g.exposures[seat].filter((_, i) => i !== g.called.index) };
+}
+export function resizesFor(g, seat, card) {
+  if (g.phase !== 'turn' || g.turn !== seat || !g.called) return [];
+  const o = reopened(g, seat);
+  return claimSizes(card, o.hand, o.others, o.k).filter(n => n !== o.now);
+}
+export function resize(g, seat, n, card) {
+  myTurn(g, seat);
+  need(resizesFor(g, seat, card).includes(n), "You can't change that set now.");
+  const o = reopened(g, seat), take = takeForClaim(o.hand, o.k, n);
+  g.hands[seat] = o.hand.filter(t => !take.includes(t));
+  g.exposures[seat][g.called.index] = { k: o.k, n, tiles: [g.called.id, ...take] };
+  log(g, seat, `makes it a ${GROUP_NAMES[n]}`);
 }
 
 export function swapsFor(g, seat) {
@@ -167,7 +187,7 @@ function finish(g, seat, card, discarder) {
   const m = findWin(card, g.hands[seat], g.exposures[seat]);
   const hand = card.hands[m.v.hand];
   const all = [...g.hands[seat], ...g.exposures[seat].flatMap(e => e.tiles)];
-  const pairsHand = hand.groups.every(x => x.n < 3);
+  const pairsHand = m.v.groups.every(x => x.n < 3);
   const jokerless = !pairsHand && !all.some(t => kindOf(t) === JOKER);
   const base = hand.value * (jokerless ? 2 : 1);
   const delta = [0, 0, 0, 0];

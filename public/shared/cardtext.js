@@ -1,37 +1,30 @@
 // A card as plain text: "# Section" lines, then one hand per line.
-//   FF 2222a 4444b 6666c | 25 | Even Bouquet
-//   FF 1111a 2222b 3333c | 30 | run | concealed
+//   FF 2222a 4444b 6666c | 25
+//   111a 222a 3333a 4444a / 111a 222a 3333b 4444b | 25 | run | "One or two suits"
 import { compileCard } from './engine.js';
 
 export function parseCardText(text) {
   const hands = [], errors = [];
-  let section = 'Hands';
-  String(text).split(/\r?\n/).forEach((raw, i) => {
-    const line = raw.trim();
-    if (!line) return;
-    if (line[0] === '#') { section = line.slice(1).trim().slice(0, 40) || 'Hands'; return; }
-    const [pattern, ...rest] = line.split('|').map(x => x.trim());
-    const h = { section, name: '', pattern: pattern.replace(/\s+/g, ' '), value: 25, shift: false, concealed: false };
+  let section = 'Hands', line = 0;
+  String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
+    const s = raw.trim();
+    if (!s) return;
+    if (s[0] === '#') { section = s.slice(1).trim().slice(0, 40) || 'Hands'; line = 0; return; }
+    line++;
+    const [pattern, ...rest] = s.split('|').map(x => x.trim());
+    const h = { section, name: `${section}, line ${line}`, pattern: pattern.replace(/\s+/g, ' '), value: 25, shift: false, concealed: false, note: '' };
     for (const r of rest) {
       if (!r || /^(x|exposed)$/i.test(r)) continue;
-      if (/^\d+$/.test(r)) h.value = +r;
-      else if (/^(run|any run|any number|like|any)$/i.test(r)) h.shift = true;
+      if (/^\d+$/.test(r)) h.value = Math.min(500, Math.max(1, +r));
+      else if (/^run$/i.test(r)) h.shift = true;
       else if (/^(c|concealed)$/i.test(r)) h.concealed = true;
+      else if (/^".*"$/.test(r)) h.note = r.slice(1, -1).slice(0, 140);
       else h.name = r.slice(0, 40);
     }
     try { compileCard({ hands: [h] }); hands.push(h); }
-    catch (e) { errors.push(`Line ${i + 1}: ${e.message}`); }
+    catch (e) { errors.push(`line ${i + 1}: ${e.message}`); }
   });
   return { hands, errors };
-}
-
-export function cardToText(hands) {
-  let last = null;
-  return hands.map(h => {
-    const head = h.section !== last ? `${last === null ? '' : '\n'}# ${h.section}\n` : '';
-    last = h.section;
-    return head + [h.pattern, h.value, h.shift && 'run', h.concealed && 'concealed', h.name && !/^Hand \d+$/.test(h.name) && h.name].filter(Boolean).join(' | ');
-  }).join('\n');
 }
 
 // The League's card year runs from April to March.

@@ -1,6 +1,6 @@
 import { installSprite, tile } from '/tiles.js';
-import { LESSONS } from '/lessons.js';
-import { parseCardText, cardToText, seasonOf } from '/shared/cardtext.js';
+import { buildLessons } from '/lessons.js';
+import { seasonOf } from '/shared/cardtext.js';
 import {
   compileCard, DEFAULT_CARD, kindOf, kindName, countKinds, copiesOf, KINDS, JOKER, GROUP_NAMES,
   evaluateAll, pickDiscards, claimOutlook, findWin, layout, keepValues, parsePattern,
@@ -18,6 +18,10 @@ const prefs = Object.assign({ guide: 'full', labels: true, sound: true, sort: 's
 const setPref = (k, v) => { prefs[k] = v; store.set('prefs', prefs); applyPrefs(); render(); };
 const applyPrefs = () => document.body.classList.toggle('nolabels', !prefs.labels);
 const practice = compileCard(DEFAULT_CARD);
+// Lessons follow the newest yearly card on this server, or the practice card if there isn't one.
+let LESSONS = buildLessons(DEFAULT_CARD, DEFAULT_CARD);
+const OLD_IDS = ['goal', 'tiles', 'sets', 'reading', 'charleston', 'turn', 'winning'];
+const doneLessons = () => store.get('lessons', []).map(x => (typeof x === 'number' ? OLD_IDS[x] : x)).filter(id => LESSONS.some(l => l.id === id));
 
 let V = null, prev = null, sel = [], pin = null, asked = false, showTable = false, askedDiscard = null, card = practice, cards = null;
 let lesson = { i: 0, s: 0, pick: [], done: null };
@@ -58,6 +62,7 @@ const route = () => location.hash.slice(1).split('/');
 const tableRoute = () => (route()[0] === 't' ? (route()[1] || '').toUpperCase() : null);
 const go = h => { if (location.hash.slice(1) === h) render(); else location.hash = h; };
 addEventListener('hashchange', () => {
+  if (!tableRoute()) loadCards().then(() => { if (!tableRoute()) render(); });
   closeSheet();
   const code = tableRoute();
   if (code) { if (V?.code !== code) openTable(code); }
@@ -158,14 +163,17 @@ function coach() {
 const guiding = () => prefs.guide === 'full' || (prefs.guide === 'ask' && asked);
 
 /* ---------- pieces ---------- */
-const pattern = h => {
-  let gs; try { gs = parsePattern(h.pattern); } catch { return `<span class="pat">${esc(h.pattern)}</span>`; }
+const line = p => {
   const toks = {};
-  for (const g of gs) (toks[g.token] ||= { s: '', suit: g.suit }).s += g.ch.repeat(g.n);
-  return `<span class="pat">${Object.values(toks).map(t => `<span class="${t.suit ? 's' + t.suit : ''}">${t.s}</span>`).join(' ')}</span>`;
+  for (const g of parsePattern(p)) (toks[g.token] ||= { s: '', suit: g.suit }).s += g.ch.repeat(g.n);
+  return Object.values(toks).map(t => `<span class="${t.suit ? 's' + t.suit : ''}">${t.s}</span>`).join(' ');
 };
+const altsOf = h => h.pattern.split('/').map(x => x.trim());
+// One or two versions are both shown, as on a printed card. Longer lists show the first, and the note explains the rest.
+const pattern = (h, alt) => { const a = altsOf(h); return `<span class="pat">${alt != null ? line(a[alt]) : a.length === 2 ? `<span class="alt">${line(a[0])} <i>or</i></span> <span class="alt">${line(a[1])}</span>` : line(a[0])}</span>`; };
 const rule = h => {
-  const gs = parsePattern(h.pattern), suits = new Set(gs.map(g => g.suit).filter(Boolean)).size;
+  if (h.note) return esc(h.note) + (h.concealed ? '. Concealed' : '');
+  const gs = parsePattern(altsOf(h)[0]), suits = new Set(gs.map(g => g.suit).filter(Boolean)).size;
   const nums = new Set(gs.filter(g => /[1-9]/.test(g.ch)).map(g => g.ch));
   const bits = [];
   if (suits) bits.push(['', 'one suit', 'two suits', 'three suits'][suits]);
@@ -176,7 +184,7 @@ const rule = h => {
   const s = bits.join(', '); return s ? s[0].toUpperCase() + s.slice(1) : 'These exact tiles';
 };
 const slots = groups => `<div class="slots">${groups.map(g => `<span class="set">${g.slots.map(s => tile(s.id != null ? kindOf(s.id) : g.k, { cls: s.id == null ? 'ghost' : '', label: s.id == null ? `Missing ${kindName(g.k)}` : undefined })).join('')}</span>`).join('')}</div>`;
-const example = h => { const c = compileCard({ hands: [h] }); const v = c.variants[Math.floor(c.variants.length / 2)]; return `<div class="slots">${v.groups.reduce((a, g, i) => { const src = c.hands[0].groups[i]; if (i && src.token === c.hands[0].groups[i - 1].token) a[a.length - 1] += tile(g.k).repeat(g.n); else a.push(tile(g.k).repeat(g.n)); return a; }, []).map(x => `<span class="set">${x}</span>`).join('')}</div>`; };
+const example = h => { const c = compileCard({ hands: [h] }); const list = c.variants.filter(x => x.alt === 0), v = list[Math.floor(list.length / 2)]; return `<div class="slots">${v.groups.reduce((a, g, i) => { const src = c.hands[0].alts[0].groups[i]; if (i && src.token === c.hands[0].alts[0].groups[i - 1].token) a[a.length - 1] += tile(g.k).repeat(g.n); else a.push(tile(g.k).repeat(g.n)); return a; }, []).map(x => `<span class="set">${x}</span>`).join('')}</div>`; };
 const exposure = (e, seat, i, swaps) => {
   const can = swaps?.some(x => x.seat === seat && x.index === i);
   return `<span class="set exp${can ? ' can' : ''}">${e.tiles.map(id => { const k = kindOf(id); return can && k === JOKER ? tile(k, { act: 'swap', data: { seat, index: i }, label: `Swap your ${kindName(e.k)} for this joker` }) : tile(k); }).join('')}</span>`;
@@ -187,14 +195,14 @@ const seg = (name, value, opts) => `<div class="seg" role="group">${opts.map(([v
 let homeTile = null, anim = false, creating = false;
 const HOME = [1, 1, 11, 22, 34, 32, 35];
 function home() {
-  const done = store.get('lessons', []), last = store.get('table'), next = LESSONS.findIndex((_, i) => !done.includes(i));
+  const done = doneLessons(), last = store.get('table'), next = LESSONS.findIndex(l => !done.includes(l.id));
   return `<div class="home">
     <header class="hero"><h1>Two Bam</h1><p>Learn American mahjong, then play it with friends.</p>
       <div class="rack show"><div class="tiles">${HOME.map((k, i) => tile(k, { act: 'meet', data: { k, i }, cls: homeTile === i ? 'up' : '' })).join('')}</div></div>
       <p class="meet">${homeTile != null ? esc(MEET[HOME[homeTile]]) : 'Tap a tile to see what it is.'}</p></header>
     <div class="home-main">
-      ${seasonNote()}${last ? `<a class="btn main wide" href="#t/${last}">Go back to your game</a>` : ''}
-      <div class="choice"><div><h2>Learn the basics</h2><p>${done.length === LESSONS.length ? 'All done. Look back over any lesson.' : `${LESSONS.length} short lessons with things to try. ${done.length ? `${done.length} finished.` : 'About ten minutes.'}`}</p></div><a class="btn ${last || done.length === LESSONS.length ? '' : 'main'}" href="#learn/${next < 0 ? 0 : next}">${done.length === LESSONS.length ? 'Review' : done.length ? 'Continue' : 'Start learning'}</a></div>
+      ${cardNote()}${last ? `<a class="btn main wide" href="#t/${last}">Go back to your game</a>` : ''}
+      <div class="choice"><div><h2>Learn the basics</h2><p>${done.length === LESSONS.length ? 'All done. Look back over any lesson.' : `${LESSONS.length} short lessons with things to try. ${done.length ? `${done.length} finished.` : 'About fifteen minutes.'}`}</p></div><a class="btn ${last || done.length === LESSONS.length ? '' : 'main'}" href="#learn/${next < 0 ? 0 : next}">${done.length === LESSONS.length ? 'Review' : done.length ? 'Continue' : 'Start learning'}</a></div>
       <div class="choice"><div><h2>Practice game</h2><p>Play three computer players at your own pace, with a guide beside you.</p>${playable().length ? `<label class="with">Card ${cardSelect('home', playable(), chosenCard())}</label>` : ''}</div><button class="btn ${!last && done.length === LESSONS.length ? 'main' : ''}" data-act="solo">Play</button></div>
       <div class="choice col"><div><h2>Play with friends</h2><p>Everyone joins from their own phone or computer. The computer fills empty seats.</p></div>
         <div class="friends"><button class="btn" data-act="host">Set up a table</button><form data-form="join"><input name="code" maxlength="4" placeholder="Code" aria-label="Table code" autocapitalize="characters" autocomplete="off" required><button class="btn">Join</button></form></div></div>
@@ -206,17 +214,18 @@ const MEET = { 1: '2 Bam. Bams are bamboo sticks.', 11: '3 Crak. The top charact
 function learn() {
   const i = Math.min(LESSONS.length - 1, Math.max(0, +route()[1] || 0)), L = LESSONS[i];
   if (lesson.i !== i) lesson = { i, s: 0, pick: [], done: null };
-  const st = L.steps[lesson.s], q = st.quiz, done = store.get('lessons', []);
+  const st = L.steps[lesson.s], q = st.quiz, done = doneLessons();
   const lastStep = lesson.s === L.steps.length - 1;
   const quiz = q ? `<div class="quiz">${q.q ? `<p class="q">${esc(q.q)}</p>` : ''}
-    <div class="${q.rows ? 'rows' : 'opts'}">${q.rows
+    <div class="${q.rows || q.choices ? 'rows' : 'opts'}">${q.choices ? q.choices.map((t, n) => `<button type="button" class="row-opt words ${mark(n, q)}" data-act="quiz" data-n="${n}">${esc(t)}</button>`).join('') : q.rows
       ? q.rows.map((r, n) => `<button type="button" class="row-opt ${mark(n, q)}" data-act="quiz" data-n="${n}" aria-label="${esc(r.map(kindName).join(', '))}">${r.map(k => tile(k)).join('')}</button>`).join('')
       : q.tiles.map((k, n) => tile(k, { act: 'quiz', data: { n }, cls: mark(n, q), pressed: lesson.pick.includes(n) })).join('')}</div>
     <p class="fb ${lesson.done === true ? 'good' : lesson.done === false ? 'bad' : ''}" role="status">${lesson.done === true ? esc(q.yes) : lesson.done === false ? esc(q.no) : ''}</p></div>` : '';
   return `<div class="page learn"><nav class="top"><a class="btn ghosty" href="#">Home</a><span>Lesson ${i + 1} of ${LESSONS.length}</span></nav>
-    <ol class="chapters">${LESSONS.map((x, n) => `<li><a href="#learn/${n}" class="${n === i ? 'on' : ''}${done.includes(n) ? ' done' : ''}"${n === i ? ' aria-current="step"' : ''}>${esc(x.title)}</a></li>`).join('')}</ol>
+    <ol class="chapters">${LESSONS.map((x, n) => `<li><a href="#learn/${n}" class="${n === i ? 'on' : ''}${done.includes(x.id) ? ' done' : ''}"${n === i ? ' aria-current="step"' : ''}>${esc(x.title)}</a></li>`).join('')}</ol>
     <article><p class="kicker">${esc(L.title)}, step ${lesson.s + 1} of ${L.steps.length}</p><h1>${esc(st.h)}</h1><p class="lead">${esc(st.p)}</p>
-      ${st.card ? `<div class="hand line"><p class="rule">On the card</p><div class="hh"><b>${esc(st.card.name)}</b><span class="val">${st.card.value}</span></div>${pattern(st.card)}</div>${st.have ? '<p class="q yours">Your tiles</p>' : ''}` : ''}
+      ${st.card ? `<div class="hand line"><p class="rule">${L.where}</p><div class="hh"><b>${esc(st.card.name)}</b><span class="val">${st.card.concealed ? 'C' : 'X'} ${st.card.value}</span></div>${pattern(st.card)}</div>${st.have ? '<p class="q yours">Your tiles</p>' : ''}` : ''}
+      ${st.list ? `<dl class="secs">${st.list.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : ''}${st.lines ? st.lines.map(h => `<div class="hand line"><div class="hh"><b>${esc(h.name)}</b><span class="val">X ${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}. ${h.ways} ways to make it.</p></div>`).join('') : ''}
       ${st.pattern ? `<p class="bigpat">${pattern(st.pattern)}</p>` : ''}
       ${st.sets ? `<div class="slots big">${st.sets.map(s => `<span class="set">${s.map(k => tile(k)).join('')}</span>`).join('')}</div>` : ''}${quiz}
       <div class="nav"><button class="btn" data-act="back" ${i === 0 && lesson.s === 0 ? 'disabled' : ''}>Back</button>
@@ -225,94 +234,65 @@ function learn() {
 }
 const mark = (n, q) => (lesson.done === true && q.ok.includes(n) ? 'right' : lesson.pick.includes(n) ? (lesson.done === false ? 'wrong' : 'up') : '');
 
-const cardList = (c, extra) => { const by = new Map(); c.hands.forEach((h, i) => { if (!by.has(h.section)) by.set(h.section, []); by.get(h.section).push([h, i]); }); return [...by].map(([s, hs]) => `<section class="csec"><h2>${esc(s)}</h2>${hs.map(([h, i]) => extra ? extra(h, i) : `<div class="hand"><div class="hh"><b>${esc(h.name)}</b><span class="val">${h.concealed ? 'C ' : ''}${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}</p>${example(h)}</div>`).join('')}</section>`).join(''); };
+/* ---------- looking up hands, laid out like the printed card ---------- */
+const FINDS = [...'123456789'].map(n => [n, n, `number ${n}`]).concat([['F', 'Flower', 'flowers'], ['N', 'N', 'North'], ['E', 'E', 'East'], ['W', 'W', 'West'], ['S', 'S', 'South'], ['D', 'Dragon', 'any dragon'], ['0', 'Soap', 'soaps']]);
+const look = { sec: '', want: new Set(), open: new Set(), key: '', card: null };
+const compiled = new WeakMap();
+const compiledCard = c => { if (c.variants) return c; if (!compiled.has(c)) compiled.set(c, compileCard(c)); return compiled.get(c); };
+const uses = (v, w) => v.groups.some(({ k }) => (/[1-9]/.test(w) ? k < 27 && k % 9 + 1 === +w : w === 'D' ? k > 30 && k < 34 : k === { F: 34, N: 27, E: 28, W: 29, S: 30, 0: 33 }[w]));
+function lookup(c, key) {
+  if (look.key !== key) Object.assign(look, { key, sec: '', want: new Set(), open: new Set() });
+  look.card = compiledCard(c);
+  return `<div id="lookup">${lookupBody()}</div>`;
+}
+function lookupBody() {
+  const c = look.card, inGame = !!V?.game && tableRoute(), co = inGame && coach(), near = new Map(co ? co.top.map(m => [m.v.hand, m]) : []);
+  const secs = [...new Set(c.hands.map(h => h.section))], want = [...look.want];
+  const fits = new Set(want.length ? c.variants.filter(v => want.every(w => uses(v, w))).map(v => v.hand) : c.hands.map(h => h.id));
+  const nth = {};
+  const rows = c.hands.map(h => ({ h, n: nth[h.section] = (nth[h.section] || 0) + 1 })).filter(({ h }) => (!look.sec || h.section === look.sec) && fits.has(h.id));
+  const row = ({ h, n }) => {
+    const open = look.open.has(h.id), alts = altsOf(h), m = near.get(h.id), named = !/, line \d+$/.test(h.name), guided = inGame && prefs.guide !== 'off';
+    const more = open ? `<div class="more" id="more${h.id}">${alts.length > 2 ? `<p class="alts">${alts.map((_, i) => `<span>${pattern(h, i)}</span>`).join('')}</p>` : ''}
+      ${guided && m ? `<p class="have">Your tiles</p>${slots(layout(c, m, V.game.hand, V.game.exposures[V.you]))}<button class="btn small" data-act="pin" data-h="${h.id}">${pin === h.id ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : `<p class="have">For example</p>${example(h)}`}
+      <p class="rule">${h.concealed ? 'Concealed: draw every tile yourself, except the last one.' : 'Exposed: you can call discards for its sets of three or more.'}</p></div>` : '';
+    return `<li class="${open ? 'open' : ''}${pin === h.id && inGame ? ' aim' : ''}${guided && !m ? ' out' : ''}"><button type="button" class="ln" data-act="line" data-h="${h.id}" aria-expanded="${open}"><span class="no">${n}</span><span class="body">${pattern(h)}<span class="nt">${named ? `<b>${esc(h.name)}.</b> ` : ''}${h.note ? esc(h.note) : rule({ ...h, concealed: false })}</span></span><span class="pts"><i class="${h.concealed ? 'c' : 'x'}">${h.concealed ? 'C' : 'X'}</i> ${h.value}${guided ? `<small>${m ? `${14 - m.missing} of 14` : 'Out'}</small>` : ''}</span></button>${more}</li>`;
+  };
+  const filtered = look.sec || want.length;
+  return `<div class="finder"><div class="chips" role="group" aria-label="Section">${[['', 'All'], ...secs.map(x => [x, x])].map(([v, l]) => `<button type="button" data-act="sec" data-s="${esc(v)}" aria-pressed="${look.sec === v}">${esc(l)}</button>`).join('')}</div>
+    <p class="q">Find hands that use</p><div class="finds" role="group" aria-label="Find hands that use">${FINDS.map(([v, l, name]) => `<button type="button" data-act="find" data-w="${v}" aria-label="${name}" aria-pressed="${look.want.has(v)}">${l}</button>`).join('')}</div>
+    <p class="count" role="status">${rows.length} of ${c.hands.length} hands${filtered ? ' <button type="button" class="link" data-act="findclear">Show all</button>' : ''}</p></div>
+    ${rows.length ? `<div class="sheetcard">${secs.filter(x => rows.some(r => r.h.section === x)).map(x => `<section><h2>${esc(x)}</h2><ol>${rows.filter(r => r.h.section === x).map(row).join('')}</ol></section>`).join('')}</div>` : '<p class="none">No hand uses all of those together. Try removing one.</p>'}
+    <details class="key"><summary>How to read the card</summary>${LEGEND.replace(' The tiles show one example.', ' X means exposed, so you can call discards for its sets.')}</details>`;
+}
+const relook = focus => { const el = $('#lookup'); if (!el) return; const x = el.querySelector('.chips')?.scrollLeft; el.innerHTML = lookupBody(); el.querySelector('.chips').scrollLeft = x; [...el.querySelectorAll('[data-act]')].find(b => JSON.stringify(b.dataset) === focus)?.focus({ preventScroll: true }); };
 const LEGEND = `<p class="legend">Sets in the same color share a suit. <span class="pat"><span class="sa">222</span> <span class="sa">444</span></span> is one suit, <span class="pat"><span class="sa">222</span> <span class="sb">444</span></span> is two. F is a flower, D a dragon, 0 the soap, and C means concealed. The tiles show one example.</p>`;
 
-/* ---------- cards by year ---------- */
+/* ---------- cards by year: added by whoever runs the server ---------- */
 const season = () => seasonOf();
-const loadCards = async () => { try { const r = await fetch('/api/cards'); if (r.ok) cards = await r.json(); } catch { /* offline: the practice card still works */ } cards ||= []; };
+const loadCards = async () => { try { const r = await fetch('/api/cards'); if (r.ok) cards = await r.json(); } catch { /* offline: the practice card still works */ } cards ||= []; const y = playable().find(c => c.year); try { LESSONS = buildLessons(y || DEFAULT_CARD, DEFAULT_CARD); } catch (e) { console.error(e); } };
 const playable = () => (cards || []).filter(c => c.hands.length).sort((x, y) => (y.year || 0) - (x.year || 0));
-const chosenCard = () => { const id = store.get('card', 'practice'); return playable().some(c => c.id === id) ? id : 'practice'; };
+// Until she picks one, games use the newest yearly card, the same one the lessons teach.
+const chosenCard = () => { const id = store.get('card'); return id === 'practice' || playable().some(c => c.id === id) ? id : playable().find(c => c.year)?.id || 'practice'; };
 const cardSelect = (where, list, value) => `<select data-card="${where}" aria-label="Card of hands"><option value="practice">Practice card</option>${list.map(c => `<option value="${c.id}"${c.id === value ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
-// The current year's card always has a place, even before it's filled in. Next year's appears from January.
 function shelf() {
-  const now = season(), have = new Map((cards || []).map(c => [c.id, c])), years = [now, now + 1].filter(y => y === now || new Date().getFullYear() >= y || new Date().getMonth() === 11 || have.has('y' + y));
-  const slot = y => have.get('y' + y) || { id: 'y' + y, year: y, name: `${y} card`, hands: [], photos: [], empty: true };
-  return [...years.map(slot), ...(cards || []).filter(c => !years.includes(c.year) || c.id !== 'y' + c.year).sort((x, y) => (y.year || 0) - (x.year || 0))];
+  const now = season(), list = [...(cards || [])].sort((x, y) => (y.year || 0) - (x.year || 0));
+  if (!list.some(c => c.year === now)) list.unshift({ id: 'y' + now, year: now, name: `${now} card`, hands: [] });
+  return list;
 }
-function seasonNote() {
-  const y = season(), c = (cards || []).find(x => x.id === 'y' + y);
-  if (!cards || c?.hands.length || store.get('noteOff') === y) return '';
-  const older = playable().some(x => x.year && x.year < y);
-  return `<div class="note"><p><b>${older ? `It's time for the ${y} card.` : `Do you have the ${y} card?`}</b> ${older ? 'Add yours when it arrives. Your older cards stay here too.' : 'Add it here, and you can play with its hands.'}</p><div class="btns"><a class="btn small" href="#card/y${y}">Add the ${y} card</a><button class="btn small ghosty" data-act="noteoff">Not now</button></div></div>`;
+// When a newer card arrives, offer it once.
+function cardNote() {
+  const c = playable()[0];
+  if (!c?.year || chosenCard() === c.id || store.get('noteOff') === c.id) return '';
+  return `<div class="note"><p><b>The ${c.year} card is here.</b> Play with it now, or stay with the ${chosenCard() === 'practice' ? 'practice card' : esc(playable().find(x => x.id === chosenCard()).name)}.</p><div class="btns"><button class="btn small" data-act="usecard" data-c="${c.id}">Use the ${c.year} card</button><a class="btn small" href="#card/${c.id}">See it</a><button class="btn small ghosty" data-act="noteoff" data-c="${c.id}">Not now</button></div></div>`;
 }
-const photosHtml = (c, folded) => { if (!c?.photos?.length) return ''; const p = c.photos.map((n, i) => `<a href="/api/cards/${c.id}/photos/${n}" target="_blank" rel="noopener"><img src="/api/cards/${c.id}/photos/${n}" alt="${esc(c.name)}, photo ${i + 1}" loading="lazy"></a>`).join(''); return folded ? `<details class="photos"><summary>Photos of the card</summary>${p}</details>` : `<div class="photos">${p}</div>`; };
-const photoButton = (id, main) => `<label class="btn file${main ? ' main' : ''}">Add photos<input type="file" accept="image/*" multiple data-photo="${id}"></label>`;
-
 function cardPage() {
-  const list = shelf(), id = route()[1] || (list.find(c => !c.empty && c.year === season()) ? 'y' + season() : 'practice');
-  const c = id === 'practice' ? null : list.find(x => x.id === id);
-  const tabs = [...list.map(x => [x.id, x.name]), ['practice', 'Practice card']];
-  const top = `<nav class="top"><a class="btn ghosty" href="#">Home</a><button class="btn ghosty" data-act="newcard">Add another card</button></nav><nav class="chapters" aria-label="Cards">${tabs.map(([i, n]) => `<a href="#card/${i}" class="${i === (c ? c.id : 'practice') ? 'on' : ''}"${i === (c ? c.id : 'practice') ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
-  const play = i => `<button class="btn main" data-act="playcard" data-c="${i}">Play with this card</button>`;
-  if (!c) return `<div class="page cardpage">${top}<h1>Practice card</h1><p class="lead">These hands were made for this game. They work like the hands on a yearly card, so they're good for learning.</p><div class="btns tools">${play('practice')}</div>${LEGEND}<div class="cards">${cardList(practice)}</div></div>`;
-  const future = c.year > season();
-  if (!c.hands.length) return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><div class="panel empty">
-    <p>${future ? `The League's ${c.year} card is due around April ${c.year}. When yours arrives, add it here and choose which card to play with.` : `This is the place for your ${c.year ? c.year + ' ' : ''}card. It's sold by the <a href="https://nationalmahjonggleague.org/" target="_blank" rel="noopener">National Mah Jongg League</a>, and its hands aren't included in this game.`}</p>
-    <ol><li><b>Add photos</b> to look at your card here and during a game.</li><li><b>Type in the hands</b> to play with them. The guide and the computer players will use them too.</li></ol>
-    <div class="btns">${photoButton(c.id)}<a class="btn main" href="#edit/${c.id}">Type in the hands</a></div></div>${photosHtml(c)}</div>`;
-  return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><p class="lead">${c.hands.length} ${c.hands.length === 1 ? 'hand' : 'hands'}.</p><div class="btns tools">${play(c.id)}<a class="btn" href="#edit/${c.id}">Edit</a>${photoButton(c.id)}</div>${photosHtml(c)}${LEGEND}<div class="cards">${cardList(c)}</div></div>`;
-}
-
-let draft = { section: '', name: '', pattern: '', value: 25, shift: false, concealed: false }, textDraft = null;
-const editing = () => shelf().find(x => x.id === route()[1]) || { id: route()[1], year: null, name: 'My card', hands: [], photos: [] };
-function editCard() {
-  const c = editing();
-  if (textDraft?.id !== c.id) textDraft = { id: c.id, text: cardToText(c.hands) };
-  const t = parseCardText(textDraft.text);
-  return `<div class="page"><nav class="top"><a class="btn ghosty" href="#card/${c.id}">Back to the card</a></nav><h1>Edit ${esc(c.name)}</h1>
-    ${c.year ? '' : `<form data-form="rename" class="rename"><label>Card name<input name="name" value="${esc(c.name)}" maxlength="40"></label><button class="btn">Rename</button></form>`}
-    ${c.photos.length ? `<div class="photos">${c.photos.map((n, i) => `<span><img src="/api/cards/${c.id}/photos/${n}" alt="Photo ${i + 1}"><button class="link" data-act="delphoto" data-n="${n}">Remove photo ${i + 1}</button></span>`).join('')}</div>` : ''}
-    <div class="two"><form data-form="hand" class="panel"><h2>Add one hand</h2>
-      <label>Card line<input name="pattern" value="${esc(draft.pattern)}" placeholder="FF 2222a 4444b 6666c" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
-      <div id="preview">${preview()}</div>
-      <p class="rule">Put a letter after each set for its suit: a, b or c. The same letter means the same suit. F is flower, D is the matching dragon, R and G are red and green dragons, 0 is the soap, and N E W S are winds.</p>
-      <label>Section<input name="section" value="${esc(draft.section)}" maxlength="40" list="secs"></label><datalist id="secs">${[...new Set(c.hands.map(h => h.section))].map(s => `<option value="${esc(s)}">`).join('')}</datalist>
-      <label>Points<input name="value" type="number" min="1" max="500" value="${draft.value}"></label>
-      <label>Name, if you want one<input name="name" value="${esc(draft.name)}" maxlength="40"></label>
-      <label class="check"><input type="checkbox" name="shift" ${draft.shift ? 'checked' : ''}> Any run or any number (the numbers can slide up or down)</label>
-      <label class="check"><input type="checkbox" name="concealed" ${draft.concealed ? 'checked' : ''}> Concealed</label>
-      <button class="btn main">Add hand</button></form>
-    <form data-form="cardtext" class="panel"><h2>Or edit the whole card as text</h2>
-      <p class="rule">One hand per line: the card line, then points, then "run" or "concealed" if it applies. Start a section with #.</p>
-      <textarea name="text" rows="16" spellcheck="false" autocapitalize="off" aria-label="All hands" placeholder="# My section&#10;FF 2222a 4444b 6666c | 25&#10;FF 1111a 2222b 3333c | 25 | run&#10;11a 22a 33a 44a 55a 66a FF | 50 | concealed">${esc(textDraft.text)}</textarea>
-      <div id="textnote">${textNote(t)}</div>
-      <button class="btn main">Save all hands</button></form></div>
-    ${c.empty ? '' : '<p class="links"><button class="link" data-act="delcard">Remove this card</button></p>'}</div>`;
-}
-const textNote = t => (t.errors.length ? `<ul class="fb bad">${t.errors.slice(0, 5).map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : `<p class="rule">${t.hands.length} ${t.hands.length === 1 ? 'hand' : 'hands'} ready.</p>`);
-function preview() { if (!draft.pattern.trim()) return ''; try { return example({ ...draft, name: 'x' }) + `<p class="rule">${rule(draft)}</p>`; } catch (e) { return `<p class="fb bad">${esc(e.message)}</p>`; } }
-async function api(path, opts, msg) {
-  const r = await fetch('/api/cards/' + path, opts).catch(() => null), b = await r?.json().catch(() => null);
-  if (!r?.ok) { toast(b?.error || "That didn't save. Check the connection and try again."); return null; }
-  await loadCards(); if (msg) toast(msg); return b;
-}
-const saveCard = (c, hands, msg, name = c.name) => { textDraft = null; return api(c.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, year: c.year, hands }) }, msg); };
-async function addPhotos(id, files) {
-  let n = 0;
-  for (const f of files) {
-    let blob;
-    try {
-      const img = await createImageBitmap(f, { imageOrientation: 'from-image' }), k = Math.min(1, 2400 / Math.max(img.width, img.height));
-      const cv = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
-    } catch { toast(`${f.name} couldn't be opened. Try a JPEG or PNG photo.`); continue; }
-    if (!await api(`${id}/photos`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob })) break;
-    n++;
-  }
-  if (n) toast(n === 1 ? 'Photo added.' : `${n} photos added.`);
-  render();
+  const list = shelf(), id = route()[1] || (list.find(c => c.hands.length) || { id: 'practice' }).id, c = list.find(x => x.id === id), on = c ? c.id : 'practice';
+  const top = `<nav class="top"><a class="btn ghosty" href="#">Home</a></nav><nav class="chapters" aria-label="Cards">${[...list.map(x => [x.id, x.name]), ['practice', 'Practice card']].map(([i, n]) => `<a href="#card/${i}" class="${i === on ? 'on' : ''}"${i === on ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
+  const play = `<div class="btns tools"><button class="btn main" data-act="playcard" data-c="${on}">Play with this card</button></div>`;
+  if (!c) return `<div class="page cardpage">${top}<h1>Practice card</h1><p class="lead">These hands were made for this game. They work like the hands on a yearly card, so they're good for learning.</p>${play}${lookup(practice, 'practice')}</div>`;
+  if (!c.hands.length) return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><p class="lead">This card hasn't been added yet. The person who runs this game can add it to the server. Until then, you can play with the practice card.</p></div>`;
+  return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1>${play}${lookup(c, c.id)}</div>`;
 }
 
 function tableOpts() {
@@ -345,7 +325,7 @@ const goalUse = (g, c) => new Set(c.goal ? layout(card, c.goal, g.hand, g.exposu
 
 function goalCard(m, c, full) {
   const h = card.hands[m.v.hand], on = pin === m.v.hand;
-  return `<div class="goal${on ? ' on' : ''}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${14 - m.missing} of 14${full ? '' : '<span class="pick">Choose</span>'}</span></div>${pattern(h)}${full ? `<p class="rule">${rule(h)}, ${h.value} points</p>` : ''}
+  return `<div class="goal${on ? ' on' : ''}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${14 - m.missing} of 14${full ? '' : '<span class="pick">Choose</span>'}</span></div>${pattern(h, m.v.alt)}${full ? `<p class="rule">${rule(h)}, ${h.value} points</p>` : ''}
     ${slots(layout(card, m, V.game.hand, V.game.exposures[V.you]))}${full ? `<button class="btn small" data-act="pin" data-h="${m.v.hand}">${on ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : ''}</div>`;
 }
 const goals = c => `<h2>${c.pinned ? 'Your chosen hand' : 'Hands you\'re closest to'}</h2>${c.pinned ? goalCard(c.goal, c, true) + '<h2>Other hands within reach</h2>' : ''}${c.top.filter(m => !(c.pinned && m.v.hand === pin)).slice(0, c.pinned ? 2 : 3).map(m => goalCard(m, c, true)).join('') || '<p class="rule">No hand on the card fits your face-up sets any more. Play safe and try to stop the others.</p>'}<button class="btn wide" data-act="fullcard">See the whole card</button>`;
@@ -370,9 +350,10 @@ function guide(g, c) {
     if (c.win) return out('You have mahjong!', `${esc(card.hands[c.win.v.hand].name)} is complete.`, `<button class="btn main shine" data-act="mahjong">Mahjong!</button>`);
     const s = g.swaps[0];
     const swapBtn = s ? `<button class="btn" data-act="swap" data-seat="${s.seat}" data-index="${s.index}">Swap ${kindName(s.k)} for a joker</button>` : '';
+    const resizeBtns = (g.resizes || []).map(n => `<button class="btn small" data-act="resize" data-n="${n}">Make it a ${GROUP_NAMES[n]}</button>`).join('');
     const lead = g.drew && g.lastDrawn != null ? `You ${kindOf(g.lastDrawn) === JOKER ? 'got a joker' : 'drew ' + kindName(kindOf(g.lastDrawn))}. Discard one tile` : !g.discards.length && !g.exposures.flat().length ? 'You start. Discard one tile' : 'Now discard one tile';
     const text = on && s ? `You can trade your ${kindName(s.k)} for a joker on the table first.` : on && c.discard != null ? `Try ${kindName(kindOf(c.discard))}. ${esc(c.why)}` : 'Tap a tile, then discard it.';
-    return out(lead, text, `${sel.length ? `<button class="btn main" data-act="discard">Discard ${kindName(kindOf(sel[0]))}</button>` : on && c.discard != null && !s ? `<button class="btn" data-act="takehint">Choose ${kindName(kindOf(c.discard))}</button>` : ''}${swapBtn}${askBtn}`);
+    return out(lead, text, `${sel.length ? `<button class="btn main" data-act="discard">Discard ${kindName(kindOf(sel[0]))}</button>` : on && c.discard != null && !s ? `<button class="btn" data-act="takehint">Choose ${kindName(kindOf(c.discard))}</button>` : ''}${swapBtn}${resizeBtns}${askBtn}`);
   }
   if (g.phase === 'call') {
     const k = kindOf(g.call.id), who = g.call.by === you ? 'You' : n(g.call.by);
@@ -453,7 +434,7 @@ const TIPS = {
   charleston: ['First, trade some tiles', 'This is the Charleston. You pass three tiles you don\'t need to the right, then across, then to the left, and get three back each time. Tiles with a small coral dot aren\'t part of your closest hand, so start with those.'],
   courtesy: ['One last trade', 'You and the player across from you can swap up to three more tiles. If you pick different amounts, the smaller number is used.'],
   turn: ['Your turn', 'You have 14 tiles now, so one has to go. Tap a tile to lift it, then press Discard. The guide marks the one it would let go.'],
-  call: ['You can take this tile', 'You already hold the rest of a set. Calling puts that set face up on the table for good, so it\'s fine to skip and wait. Nobody is timing you.'],
+  call: ['You can take this tile', 'You already hold the rest of a set. Calling puts that set face up on the table, so it\'s fine to skip and wait. You can change its size until you discard. Nobody is timing you.'],
   swap: ['There\'s a joker up for grabs', 'A face-up set on the table has a joker in it, and you hold the real tile. Swap them before you discard. Jokers are almost always worth taking.'],
 };
 function maybeTip() {
@@ -480,7 +461,7 @@ function render() {
   const scroll = [...app.querySelectorAll('.side,.pile')].map(e => e.scrollTop);
   const [p] = route();
   document.body.classList.toggle('playing', p === 't' && !!V?.game);
-  app.innerHTML = p === 'learn' ? learn() : p === 'card' ? cardPage() : p === 'edit' ? editCard() : p === 't' ? (V ? (V.game ? game() : lobby()) : '<div class="page"><p>Finding your table.</p></div>') : home();
+  app.innerHTML = p === 'learn' ? learn() : p === 'card' ? cardPage() : p === 't' ? (V ? (V.game ? game() : lobby()) : '<div class="page"><p>Finding your table.</p></div>') : home();
   app.querySelectorAll('.side,.pile').forEach((e, i) => { if (scroll[i]) e.scrollTop = scroll[i]; });
   const pile = app.querySelector('.pile'); if (pile && prev && V?.game && prev.game?.discards.length !== V.game.discards.length) pile.scrollTop = 1e6;
   if (key) [...app.querySelectorAll('[data-act]')].find(e => JSON.stringify(e.dataset) === key)?.focus({ preventScroll: true });
@@ -519,14 +500,16 @@ const A = {
   },
   mahjong() { act({ type: 'mahjong' }); }, call(d) { act({ type: 'answer', call: d.c, n: d.n ? +d.n : undefined }); },
   swap(d) { act({ type: 'swap', seat: +d.seat, index: +d.index }); },
+  resize(d) { act({ type: 'resize', n: +d.n }); },
   ask() { asked = true; render(); },
   sort() { setPref('sort', prefs.sort === 'suit' ? 'hand' : 'suit'); },
   pin(d) { pin = pin === +d.h ? null : +d.h; closeSheet(); render(); },
   goals() { sheet(`<h2>Choose a hand</h2>${LEGEND.replace(' The tiles show one example.', ' Faded tiles are the ones you still need.')}<div class="side in-sheet">${goals(coach())}</div>`, { wide: true }); },
-  fullcard() {
-    const g = V.game, c = g && coach(), by = new Map(c?.top.map(m => [m.v.hand, m]));
-    sheet(`<h2>${esc(card.name || 'Practice card')}</h2>${LEGEND}${photosHtml(cards?.find(x => x.id === V.cardDef?.id), true)}<div class="cards">${cardList(card, h => { const m = by.get(h.id); return `<div class="hand${pin === h.id ? ' on' : ''}${m ? '' : ' out'}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${h.concealed ? 'C ' : ''}${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}</p>${prefs.guide === 'off' ? example(h) : m ? `<p class="have">You have ${14 - m.missing} of 14</p>${slots(layout(card, m, g.hand, g.exposures[V.you]))}<button class="btn small" data-act="pin" data-h="${h.id}">${pin === h.id ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : '<p class="have">Out of reach now</p>'}</div>`; })}</div>`, { wide: true });
-  },
+  fullcard() { sheet(`<h2>${esc(card.name || 'Practice card')}</h2>${lookup(card, 'game' + (V?.cardDef?.id || 'practice'))}`, { wide: true }); },
+  line(d) { const h = +d.h; look.open.has(h) ? look.open.delete(h) : look.open.add(h); relook(JSON.stringify(d)); },
+  sec(d) { look.sec = d.s; relook(JSON.stringify(d)); },
+  find(d) { look.want.has(d.w) ? look.want.delete(d.w) : look.want.add(d.w); relook(JSON.stringify(d)); },
+  findclear() { look.sec = ''; look.want.clear(); relook(JSON.stringify({ act: 'sec', s: '' })); },
   next() { const L = LESSONS[lesson.i]; if (lesson.s < L.steps.length - 1) { lesson = { i: lesson.i, s: lesson.s + 1, pick: [], done: null }; finishIfEnd(); render(); scrollTo(0, 0); } else { markLesson(lesson.i); go('learn/' + (lesson.i + 1)); } },
   back() { if (lesson.s > 0) { lesson = { i: lesson.i, s: lesson.s - 1, pick: [], done: null }; render(); } else go('learn/' + (lesson.i - 1)); },
   quiz(d) {
@@ -537,18 +520,12 @@ const A = {
     click(lesson.done ? 'mine' : 'tile'); render();
   },
   resettips() { store.set('tips', []); toast('The tips will show again in your next game.'); },
-noteoff() { store.set('noteOff', season()); render(); },
+  noteoff(d) { store.set('noteOff', d.c); render(); },
+  usecard(d) { store.set('card', d.c); toast(`${playable().find(c => c.id === d.c).name} chosen.`); render(); },
   playcard(d) { store.set('card', d.c); A.solo(); },
-  newcard() { go('edit/c' + Date.now().toString(36)); },
-  delcard() {
-    const c = editing();
-    sheet(`<h2>Remove ${esc(c.name)}?</h2><p>This deletes its ${c.hands.length} hands and ${c.photos.length} photos from the server. You can't undo it.</p><div class="btns"><button class="btn danger" data-act="delcardyes">Remove it</button><button class="btn" data-act="close" autofocus>Keep it</button></div>`);
-  },
-  async delcardyes() { const c = editing(); closeSheet(); if (await api(c.id, { method: 'DELETE' }, 'Card removed.')) { textDraft = null; go('card/practice'); } },
-  async delphoto(d) { if (await api(`${editing().id}/photos/${d.n}`, { method: 'DELETE' }, 'Photo removed.')) render(); },
   allcalls(d) { act({ type: 'allCalls', on: d.v === 'true' }); },
 };
-const markLesson = i => store.set('lessons', [...new Set([...store.get('lessons', []), i])]);
+const markLesson = i => store.set('lessons', [...new Set([...doneLessons(), LESSONS[i].id])]);
 const finishIfEnd = () => { if (LESSONS[lesson.i].steps[lesson.s].end) markLesson(lesson.i); };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || !b.dataset.act) return;
@@ -560,28 +537,15 @@ document.addEventListener('click', e => {
 document.addEventListener('dblclick', e => { const b = e.target.closest('[data-act="tile"]'); if (b && V?.game?.phase === 'turn' && V.game.turn === V.you) { sel = [+b.dataset.id]; A.discard(); } });
 document.addEventListener('input', e => {
   if (e.target.matches('[data-name]')) store.set('name', e.target.value.trim());
-  if (e.target.matches('[data-form="cardtext"] textarea')) { textDraft.text = e.target.value; $('#textnote').innerHTML = textNote(parseCardText(textDraft.text)); return; }
-  const f = e.target.closest('[data-form="hand"]');
-  if (f) { draft = { pattern: f.pattern.value, name: f.elements.name.value, section: f.section.value, value: +f.value.value || 25, shift: f.shift.checked, concealed: f.concealed.checked }; $('#preview').innerHTML = preview(); }
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.photo) { const files = [...el.files]; if (files.length) { toast('Adding your photos.'); addPhotos(el.dataset.photo, files); } }
   if (el.dataset.card) { store.set('card', el.value); if (el.dataset.card === 'table') { if (V.game) toast('The next hand will use that card.'); act({ type: 'opts', opts: { card: el.value } }); } else render(); }
 });
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, k = f.dataset.form;
   if (k === 'name') { const n = f.elements.name.value.trim(); if (!n) return; store.set('name', n); const then = $('#sheet').then; closeSheet(); then?.(); }
   if (k === 'join') { const c = f.code.value.trim().toUpperCase(); if (c) go('t/' + c); }
-  if (k === 'hand') {
-    const c = editing(); try { compileCard({ hands: [{ ...draft }] }); } catch (x) { return toast(x.message); }
-    if (await saveCard(c, [...c.hands, draft], 'Hand added.')) { draft = { ...draft, pattern: '', name: '' }; render(); document.querySelector('[name=pattern]')?.focus(); }
-  }
-  if (k === 'cardtext') {
-    const t = parseCardText(textDraft.text); if (t.errors.length) return toast(`Fix ${t.errors[0].split(':')[0].toLowerCase()} first.`);
-    const c = editing(); const keep = textDraft; if (await saveCard(c, t.hands, 'Card saved.')) go('card/' + c.id); else textDraft = keep;
-  }
-  if (k === 'rename') { const c = editing(); if (await saveCard(c, c.hands, 'Card renamed.', f.elements.name.value)) render(); }
   if (k === 'login') {
     const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: f.password.value }) }).catch(() => null);
     if (r?.ok) return boot(); toast((await r?.json().catch(() => null))?.error || "Couldn't reach the server. Try again.");
