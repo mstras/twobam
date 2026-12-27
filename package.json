@@ -1,0 +1,11 @@
+{
+  "name": "twobam",
+  "version": "0.1.0",
+  "description": "Self-hosted American mahjong with a built-in coach",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": { "start": "node server/index.js", "test": "node server/simulate.js 200" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "^8.18.0" }
+}
