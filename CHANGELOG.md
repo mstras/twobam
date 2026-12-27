@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (2026-12-27)
+## 0.3.2 (2026-12-27)
 
 - Fixed: the game skipped some calls without asking, when it judged they wouldn't help. It now offers every legal call for a tile you hold. If you hold two but can't call, it says why. The menu has settings for more or fewer offers.
 - Arrange your tiles by dragging them. They stay where you put them until you sort again or a new hand starts.
