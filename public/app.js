@@ -204,7 +204,7 @@ function home() {
     <div class="home-main">
       ${cardNote()}${last ? `<a class="btn main wide" href="#t/${last}">Go back to your game</a>` : ''}
       <div class="choice"><div><h2>Learn the basics</h2><p>${done.length === LESSONS.length ? 'All done. Look back over any lesson.' : `${LESSONS.length} short lessons with things to try. ${done.length ? `${done.length} finished.` : 'About fifteen minutes.'}`}</p></div><a class="btn ${last || done.length === LESSONS.length ? '' : 'main'}" href="#learn/${next < 0 ? 0 : next}">${done.length === LESSONS.length ? 'Review' : done.length ? 'Continue' : 'Start learning'}</a></div>
-      <div class="choice"><div><h2>Practice game</h2><p>Play three computer players at your own pace, with a guide beside you.</p>${playable().length ? `<label class="with">Card ${cardSelect('home', playable(), chosenCard())}</label>` : ''}</div><button class="btn ${!last && done.length === LESSONS.length ? 'main' : ''}" data-act="solo">Play</button></div>
+      <div class="choice"><div><h2>Practice game</h2><p>Play three computer players at your own pace, with a guide beside you.</p></div><button class="btn ${!last && done.length === LESSONS.length ? 'main' : ''}" data-act="solo">Play</button></div>
       <div class="choice col"><div><h2>Play with friends</h2><p>Everyone joins from their own phone or computer. The computer fills empty seats.</p></div>
         <div class="friends"><button class="btn" data-act="host">Set up a table</button><form data-form="join"><input name="code" maxlength="4" placeholder="Code" aria-label="Table code" autocapitalize="characters" autocomplete="off" required><button class="btn">Join</button></form></div></div>
       <p class="links"><a href="#card">Cards of hands</a><button class="link" data-act="settings">Settings</button>${version ? `<a class="ver" href="https://github.com/mstras/twobam/releases/tag/v${version}" target="_blank" rel="noopener">Version ${version}</a>` : ''}</p>
@@ -469,10 +469,20 @@ function render() {
 }
 const named = fn => (store.get('name') ? fn() : nameSheet(fn));
 const act = m => say(m);
+const begin = (id, start) => { V = null; creating = true; say({ type: 'create', name: store.get('name'), start, opts: { card: id } }); };
+// Every new game starts by choosing its card.
+async function pickCard(verb, then) {
+  await loadCards();
+  const last = store.get('card');
+  const opt = (id, name, about, off) => `<button type="button" class="cardopt" data-act="choose" data-c="${id}"${off ? ' disabled' : ''}><b>${esc(name)}</b><span>${about}</span></button>`;
+  sheet(`<h2>Which card are you playing with?</h2><div class="cardopts">${shelf().map(c => opt(c.id, c.name, c.hands.length ? `${c.hands.length} lines${last === c.id ? '. You used this last time' : ''}` : "Not on this server yet", !c.hands.length)).join('')}${opt('practice', 'Practice card', `${practice.hands.length} lines, made for learning${last === 'practice' ? '. You used this last time' : ''}`)}</div><p class="rule">${verb === 'Start the game' ? 'The game starts as soon as you choose.' : "Everyone at the table plays with the card you choose."}</p>`);
+  pickCard.then = then;
+}
 const A = {
   meet(d) { homeTile = +d.i; click('tile'); render(); },
-  solo() { named(() => { V = null; creating = true; say({ type: 'create', name: store.get('name'), start: true, opts: { card: chosenCard() } }); }); },
-  host() { named(() => { V = null; creating = true; say({ type: 'create', name: store.get('name'), opts: { card: chosenCard() } }); }); },
+  solo() { named(() => pickCard('Start the game', id => begin(id, true))); },
+  host() { named(() => pickCard('Set up the table', id => begin(id, false))); },
+  choose(d) { const then = pickCard.then; store.set('card', d.c); closeSheet(); then?.(d.c); },
   settings() { sheet(settingsHtml(), { refresh: settingsHtml }); }, menu() { A.settings(); },
   close() { closeSheet(); render(); maybeTip(); }, look() { closeSheet(); render(); },
   result() { sheet(resultHtml(), { wide: true }); },
@@ -523,7 +533,7 @@ const A = {
   resettips() { store.set('tips', []); toast('The tips will show again in your next game.'); },
   noteoff(d) { store.set('noteOff', d.c); render(); },
   usecard(d) { store.set('card', d.c); toast(`${playable().find(c => c.id === d.c).name} chosen.`); render(); },
-  playcard(d) { store.set('card', d.c); A.solo(); },
+  playcard(d) { store.set('card', d.c); named(() => begin(d.c, true)); },
   allcalls(d) { act({ type: 'allCalls', on: d.v === 'true' }); },
 };
 const markLesson = i => store.set('lessons', [...new Set([...doneLessons(), LESSONS[i].id])]);

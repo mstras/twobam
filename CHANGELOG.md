@@ -2,6 +2,7 @@
 
 ## 0.3.1 (unreleased)
 
+- Starting a game or setting up a table now asks which card to play with.
 - The home page shows the version number, with a link to its release notes.
 - The tiles to tap on the home page no longer repeat the 2 Bam. East takes its place.
 
