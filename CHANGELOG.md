@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 (unreleased)
+
+- Starting a game or setting up a table now asks which card to play with.
+- The home page shows the version number, with a link to its release notes.
+- The tiles to tap on the home page no longer repeat the 2 Bam. East takes its place.
+
 ## 0.3.0 (2026-12-26)
 
 - Lessons take their examples from the newest yearly card on the server, with a new lesson about that card and one about playing at a real table. New players also start on that card.
