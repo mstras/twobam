@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.3 (2026-12-27)
+
+- Tiles the guide suggests now have a "Pass" or "Discard" tag. The red dots are gone.
+- The menu has a "What the markings mean" page with a picture of each one.
+- Fixed: the sample tiles on the home page could be dragged.
+
 ## 0.3.2 (2026-12-27)
 
 - Fixed: the game skipped some calls without asking, when it judged they wouldn't help. It now offers every legal call for a tile you hold. If you hold two but can't call, it says why. The menu has settings for more or fewer offers.
