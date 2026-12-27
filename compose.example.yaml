@@ -1,0 +1,19 @@
+# Two Bam: copy this to compose.yaml and .env.example to .env, then run
+#   docker compose up -d
+services:
+  twobam:
+    image: ghcr.io/mstras/twobam:${TWOBAM_VERSION:-0.1.0}
+    container_name: twobam
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${TWOBAM_PORT:-8236}:8080"
+    environment:
+      PASSWORD: ${TWOBAM_PASSWORD:-}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+    volumes:
+      - ${TWOBAM_DATA:-./data}:/data
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m

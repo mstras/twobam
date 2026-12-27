@@ -29,31 +29,16 @@ Two Bam teaches the game, then sits beside you while you play. Practice against 
 
 ## Run it
 
-Save this as `compose.yaml`:
-
-```yaml
-services:
-  twobam:
-    image: ghcr.io/mstras/twobam:0.1.0
-    container_name: twobam
-    restart: unless-stopped
-    init: true
-    ports:
-      - "${TWOBAM_PORT:-8236}:8080"
-    environment:
-      PASSWORD: ${TWOBAM_PASSWORD:-}
-      PUID: ${PUID:-1000}
-      PGID: ${PGID:-1000}
-    volumes:
-      - ${TWOBAM_DATA:-./data}:/data
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 256m
-```
+Download the sample [compose file](compose.example.yaml) and [settings file](.env.example), then start it:
 
 ```sh
+mkdir twobam && cd twobam
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/mstras/twobam/main/compose.example.yaml
+curl -fsSL -o .env https://raw.githubusercontent.com/mstras/twobam/main/.env.example
 docker compose up -d
 ```
+
+Edit `.env` first if you want a password or a different port.
 
 To build it yourself instead, clone the repo and run `docker compose up -d --build`.
 
@@ -61,6 +46,7 @@ Open `http://your-server:8236`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
+| `TWOBAM_VERSION` | `0.1.0` | Image version to run (sample compose file only) |
 | `TWOBAM_PORT` | `8236` | Port on the host |
 | `TWOBAM_PASSWORD` | none | One shared password for everyone. Set it if the game is reachable from the internet. |
 | `TWOBAM_DATA` | `./data` | Where games and your own card are saved |
