@@ -21,12 +21,12 @@ jobs:
         run: |
           docker buildx build --load -t twobam:test .
           mkdir data
-          docker run -d --name t --security-opt no-new-privileges:true -p 8236:8080 -v "$PWD/data:/data" twobam:test
+          docker run -d --name twobam-test --security-opt no-new-privileges:true -p 8236:8080 -v "$PWD/data:/data" twobam:test
           for i in $(seq 20); do curl -fs localhost:8236/healthz && break; sleep 1; done
-          curl -fs localhost:8236/healthz || { docker logs t; exit 1; }
-          docker logs t
-          test "$(docker exec t stat -c %u /data/secret)" = 1000
-          docker rm -f t
+          curl -fs localhost:8236/healthz || { docker logs twobam-test; exit 1; }
+          docker logs twobam-test
+          test "$(docker exec twobam-test stat -c %u /data/secret)" = 1000
+          docker rm -f twobam-test
       - uses: docker/login-action@v3
         if: github.event_name != 'pull_request'
         with:
