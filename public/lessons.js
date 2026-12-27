@@ -1,17 +1,17 @@
-// Kinds: Bam 0-8, Crak 9-17, Dot 18-26, N E W S 27-30, Red Green White 31-33, Flower 34, Joker 35
+// Kinds: Bam 0-8, Crak 9-17, Dot 18-26, N E W S 27-30, Red Green Soap 31-33, Flower 34, Joker 35
 const B = n => n - 1, C = n => n + 8, D = n => n + 17, N = 27, E = 28, W = 29, S = 30, RD = 31, GD = 32, WD = 33, F = 34, J = 35;
 const r = (k, n) => Array(n).fill(k);
 export const LESSONS = [
   { title: 'The goal', steps: [
-    { h: 'Collect 14 tiles that match a hand on the card', p: 'Every hand you can win with is printed on a card. You draw and discard tiles until yours match one of them. This is one finished hand:', sets: [r(F, 2), r(B(1), 4), r(C(2), 4), r(D(3), 4)] },
+    { h: 'Collect 14 tiles that match a hand on the card', p: 'Every hand you can win with is printed on a card. You draw and discard tiles until yours match one of them. Here is one line from the card, with a finished hand under it. FF is a pair of flowers, and each group of four numbers is four matching tiles. Each color is a different suit.', card: { name: 'Three in a Row', pattern: 'FF 1111a 2222b 3333c', shift: true, value: 25 }, sets: [r(F, 2), r(B(1), 4), r(C(2), 4), r(D(3), 4)] },
     { h: 'Four people play, each for themselves', p: 'The first person to finish a hand from the card says "Mahjong!" and wins. If the tiles run out first, nobody wins and you deal again.' },
-    { h: 'Try it', p: 'This hand is one tile short. Which tile finishes it?', sets: [r(F, 2), r(B(1), 4), r(C(2), 4), r(D(3), 3)], quiz: { tiles: [B(3), D(3), C(3)], ok: [1], yes: 'Yes. The last set needs four 3 Dots.', no: 'Look at the last set. It is all 3 Dots.' } },
+    { h: 'Try it', p: 'You are going for this line on the card, and you are one tile short. Compare the tiles with the card. Which one finishes the hand?', card: { name: 'Three in a Row', pattern: 'FF 1111a 2222b 3333c', shift: true, value: 25 }, have: true, sets: [r(F, 2), r(B(1), 4), r(C(2), 4), r(D(3), 3)], quiz: { tiles: [B(3), D(3), C(3)], ok: [1], yes: 'Yes. The card asks for 3333, and you had three 3 Dots.', no: 'The card asks for four 3s at the end. Yours are Dots, and you have three.' } },
   ] },
   { title: 'Meet the tiles', steps: [
     { h: 'There are three suits', p: 'Bams are bamboo sticks, Craks have red characters, and Dots are circles. Each suit runs from 1 to 9, with four of every tile.', sets: [[B(2), B(5), B(9)], [C(2), C(5), C(9)], [D(2), D(5), D(9)]] },
     { h: 'One surprise: the 1 Bam is a bird', p: 'New players often take it for a flower. The small 1 in the corner gives it away.', sets: [[B(1)]], quiz: { q: 'Tap the 1 Bam.', tiles: [F, D(1), B(1), J], ok: [2], yes: "That's the one.", no: 'Look for the bird.' } },
-    { h: 'Winds and dragons', p: 'The winds are North, East, West and South. The dragons are Red, Green and White. The White Dragon is a blue frame. Players call it "soap", and it also stands for zero.', sets: [[N, E, W, S], [RD, GD, WD]], quiz: { q: 'Tap the soap.', tiles: [RD, WD, E, D(1)], ok: [1], yes: 'Right. White Dragon, soap and zero are all the same tile.', no: 'The soap is the blue frame.' } },
-    { h: 'Every dragon belongs to a suit', p: 'Red goes with Craks, Green with Bams, and White with Dots. Some hands ask for "matching dragons", so this one is worth remembering.', sets: [[C(4), RD], [B(4), GD], [D(4), WD]] },
+    { h: 'Winds and dragons', p: 'The winds are North, East, West and South. The dragons are Red, Green and Soap. The soap is the blue frame, and it also stands for zero.', sets: [[N, E, W, S], [RD, GD, WD]], quiz: { q: 'Tap the soap.', tiles: [RD, WD, E, D(1)], ok: [1], yes: 'Right. The soap is a dragon, and it is also the zero.', no: 'The soap is the blue frame.' } },
+    { h: 'Every dragon belongs to a suit', p: 'Red goes with Craks, Green with Bams, and Soap with Dots. Some hands ask for "matching dragons", so this one is worth remembering.', sets: [[C(4), RD], [B(4), GD], [D(4), WD]] },
     { h: 'Flowers and jokers', p: 'There are eight flowers, and they all count as the same tile. The eight jokers are wild. They are the best tiles in the game.', sets: [[F], [J]] },
   ] },
   { title: 'Sets and jokers', steps: [

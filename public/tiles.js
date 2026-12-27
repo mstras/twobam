@@ -45,7 +45,7 @@ function art(k) {
   if (k === FLOWER) return `<path d="M30 40c1 9 0 15-3 21M29 54c5-6 10-6 13-5-2 5-7 7-13 5z" stroke="${GREEN}" stroke-width="2.6" fill="${GREEN}" stroke-linecap="round"/><path d="M30 40c1 9 0 15-3 21" stroke="${GREEN}" stroke-width="2.6" fill="none"/>${petals(30, 32, 6, 6.5, 10, '#D8456B')}<circle cx="30" cy="32" r="6" fill="${GOLD}"/>`;
   return `<path d="M13 52C9 40 9 30 15 22c4 5 7 9 9 15 0-10 2-18 6-24 4 6 6 14 6 24 2-6 5-10 9-15 6 8 6 18 2 30z" fill="${RED}"/><path d="M30 13c4 6 6 14 6 24 2-6 5-10 9-15 6 8 6 18 2 30H30z" fill="${BLUE}"/><rect x="12" y="50" width="36" height="8" rx="4" fill="${GOLD}"/><g fill="${GOLD}"><circle cx="15" cy="21" r="4"/><circle cx="30" cy="12" r="4"/><circle cx="45" cy="21" r="4"/></g>`;
 }
-const LABELS = ['North', 'East', 'West', 'South', 'Red', 'Green', 'White', 'Flower', 'Joker'];
+const LABELS = ['North', 'East', 'West', 'South', 'Red', 'Green', 'Soap', 'Flower', 'Joker'];
 const label = k => (k < 27 ? `${k % 9 + 1} ${['Bam', 'Crak', 'Dot'][Math.floor(k / 9)]}` : LABELS[k - 27]);
 const color = k => (k < 27 ? [GREEN, RED, BLUE][Math.floor(k / 9)] : k === 31 ? RED : k === 32 ? GREEN : k === 33 ? BLUE : INK);
 

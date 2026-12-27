@@ -3,8 +3,8 @@
 export const FLOWER = 34, JOKER = 35, KINDS = 36;
 export const SUITS = ['Bam', 'Crak', 'Dot'];
 const HONORS = { N: 27, E: 28, W: 29, S: 30, R: 31, G: 32, 0: 33, F: 34 };
-const HONOR_NAMES = ['North', 'East', 'West', 'South', 'Red Dragon', 'Green Dragon', 'White Dragon', 'Flower', 'Joker'];
-const SUIT_DRAGON = [32, 31, 33]; // Bam-Green, Crak-Red, Dot-White
+const HONOR_NAMES = ['North', 'East', 'West', 'South', 'Red Dragon', 'Green Dragon', 'Soap', 'Flower', 'Joker'];
+const SUIT_DRAGON = [32, 31, 33]; // Bam-Green, Crak-Red, Dot-Soap
 
 // 152 tiles: 4 of each number, wind and dragon; 8 flowers; 8 jokers.
 export const TILE_KIND = [];
@@ -22,7 +22,7 @@ export function countKinds(ids) {
 
 /* ---------- card notation ----------
    "FF 1111a 2222b 3333c"
-   digits need a suit letter (a, b, c are different suits); 0 is the White Dragon;
+   digits need a suit letter (a, b, c are different suits); 0 is the soap;
    D is the dragon that matches the suit letter; R G are fixed dragons;
    N E W S winds; F flower. Repeated characters form a set, mixed ones are singles. */
 export function parsePattern(pattern) {

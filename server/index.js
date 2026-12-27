@@ -41,10 +41,14 @@ const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-
 const cache = new Map();
 
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { ...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
-async function body(req) {
+async function bytes(req, max) {
   let n = 0; const parts = [];
-  for await (const c of req) { n += c.length; if (n > 100_000) throw new RuleError('That is too large.'); parts.push(c); }
-  try { return JSON.parse(Buffer.concat(parts).toString() || '{}'); } catch { throw new RuleError("That request couldn't be read."); }
+  for await (const c of req) { n += c.length; if (n > max) throw new RuleError('That is too large.'); parts.push(c); }
+  return Buffer.concat(parts);
+}
+async function body(req) {
+  const raw = await bytes(req, 100_000);
+  try { return JSON.parse(raw.toString() || '{}'); } catch { throw new RuleError("That request couldn't be read."); }
 }
 
 async function serveFile(req, res, path) {
@@ -78,14 +82,28 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Set-Cookie', `twobam=${session}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${https ? '; Secure' : ''}`);
       return send(res, 200, { ok: true });
     }
-    if (path === '/api/card') {
+    if (path === '/api/cards' || path.startsWith('/api/cards/')) {
       if (!allowed(req)) return send(res, 401, { error: 'Sign in first.' });
-      if (req.method === 'GET') return send(res, 200, tables.ownRaw || { name: 'My card', hands: [] });
-      if (req.method === 'PUT') {
-        if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send JSON.' });
-        try { await tables.saveOwn(await body(req)); } catch (e) { return send(res, 400, { error: e.message }); }
-        return send(res, 200, tables.ownRaw);
-      }
+      if (path === '/api/cards' && req.method === 'GET') return send(res, 200, [...tables.cards.values()]);
+      const m = /^\/api\/cards\/([a-z0-9]{1,20})(?:\/photos(?:\/(\d{1,16}))?)?$/.exec(path);
+      if (!m) return send(res, 404, { error: 'Not found' });
+      const id = m[1], n = m[2] && +m[2], type = req.headers['content-type'] || '';
+      if (path.includes('/photos')) {
+        if (req.method === 'GET' && n && tables.cards.get(id)?.photos.includes(n)) {
+          const img = await readFile(tables.photoFile(id, n)).catch(() => null);
+          if (!img) return send(res, 404, { error: 'Not found' });
+          res.writeHead(200, { ...HEADERS, 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' }); return res.end(img);
+        }
+        if (req.method === 'POST' && !n) {
+          if (!type.startsWith('image/jpeg')) return send(res, 415, { error: 'Send a JPEG photo.' });
+          return send(res, 200, await tables.addPhoto(id, /^y\d{4}$/.test(id) ? +id.slice(1) : null, await bytes(req, 5_000_000)));
+        }
+        if (req.method === 'DELETE' && n) return send(res, 200, await tables.removePhoto(id, n) || {});
+      } else if (req.method === 'PUT') {
+        if (!type.startsWith('application/json')) return send(res, 415, { error: 'Send JSON.' });
+        return send(res, 200, await tables.saveCard(id, await body(req)));
+      } else if (req.method === 'DELETE') { await tables.removeCard(id); return send(res, 200, { ok: true }); }
+      return send(res, 404, { error: 'Not found' });
     }
     if (path.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Not allowed' });
