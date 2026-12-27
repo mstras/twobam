@@ -193,7 +193,8 @@ const seg = (name, value, opts) => `<div class="seg" role="group">${opts.map(([v
 
 /* ---------- pages ---------- */
 let homeTile = null, anim = false, creating = false;
-const HOME = [1, 1, 11, 22, 34, 32, 35];
+const HOME = [1, 11, 22, 28, 32, 34, 35];
+let version = '';
 function home() {
   const done = doneLessons(), last = store.get('table'), next = LESSONS.findIndex(l => !done.includes(l.id));
   return `<div class="home">
@@ -206,10 +207,10 @@ function home() {
       <div class="choice"><div><h2>Practice game</h2><p>Play three computer players at your own pace, with a guide beside you.</p>${playable().length ? `<label class="with">Card ${cardSelect('home', playable(), chosenCard())}</label>` : ''}</div><button class="btn ${!last && done.length === LESSONS.length ? 'main' : ''}" data-act="solo">Play</button></div>
       <div class="choice col"><div><h2>Play with friends</h2><p>Everyone joins from their own phone or computer. The computer fills empty seats.</p></div>
         <div class="friends"><button class="btn" data-act="host">Set up a table</button><form data-form="join"><input name="code" maxlength="4" placeholder="Code" aria-label="Table code" autocapitalize="characters" autocomplete="off" required><button class="btn">Join</button></form></div></div>
-      <p class="links"><a href="#card">Cards of hands</a><button class="link" data-act="settings">Settings</button></p>
+      <p class="links"><a href="#card">Cards of hands</a><button class="link" data-act="settings">Settings</button>${version ? `<a class="ver" href="https://github.com/mstras/twobam/releases/tag/v${version}" target="_blank" rel="noopener">Version ${version}</a>` : ''}</p>
     </div></div>`;
 }
-const MEET = { 1: '2 Bam. Bams are bamboo sticks.', 11: '3 Crak. The top character says three, and the red one means ten thousand.', 22: '5 Dot. Count the circles.', 34: 'Flower. There are eight, and they all match each other.', 32: 'Green Dragon. It belongs with the Bams.', 35: 'Joker. It stands in for any tile in a set of three or more.' };
+const MEET = { 1: '2 Bam. Bams are bamboo sticks.', 11: '3 Crak. The top character says three, and the red one means ten thousand.', 22: '5 Dot. Count the circles.', 34: 'Flower. There are eight, and they all match each other.', 28: 'East. One of the four winds, with North, West and South.', 32: 'Green Dragon. It belongs with the Bams.', 35: 'Joker. It stands in for any tile in a set of three or more.' };
 
 function learn() {
   const i = Math.min(LESSONS.length - 1, Math.max(0, +route()[1] || 0)), L = LESSONS[i];
@@ -554,6 +555,7 @@ document.addEventListener('submit', async e => {
 
 async function boot() {
   const s = await fetch('/api/session').then(r => r.json()).catch(() => ({ ok: true }));
+  version = /^[\w.-]+$/.test(s.version || '') ? s.version : '';
   if (!s.ok) { app.innerHTML = '<div class="page login"><h1>Two Bam</h1><form data-form="login"><label>Password<input type="password" name="password" autocomplete="current-password" required autofocus></label><button class="btn main">Come in</button></form></div>'; return; }
   await loadCards(); render(); connect();
   if (tableRoute() && !store.get('name')) openTable(tableRoute());
