@@ -166,7 +166,7 @@ const line = p => {
 };
 const altsOf = h => h.pattern.split('/').map(x => x.trim());
 // One or two versions are both shown, as on a printed card. Longer lists show the first, and the note explains the rest.
-const pattern = (h, alt) => { const a = altsOf(h); return `<span class="pat">${alt != null ? line(a[alt]) : a.length === 2 ? `${line(a[0])} <i>or</i> ${line(a[1])}` : line(a[0])}</span>`; };
+const pattern = (h, alt) => { const a = altsOf(h); return `<span class="pat">${alt != null ? line(a[alt]) : a.length === 2 ? `<span class="alt">${line(a[0])} <i>or</i></span> <span class="alt">${line(a[1])}</span>` : line(a[0])}</span>`; };
 const rule = h => {
   if (h.note) return esc(h.note) + (h.concealed ? '. Concealed' : '');
   const gs = parsePattern(altsOf(h)[0]), suits = new Set(gs.map(g => g.suit).filter(Boolean)).size;
@@ -229,7 +229,38 @@ function learn() {
 }
 const mark = (n, q) => (lesson.done === true && q.ok.includes(n) ? 'right' : lesson.pick.includes(n) ? (lesson.done === false ? 'wrong' : 'up') : '');
 
-const cardList = (c, extra) => { const by = new Map(); c.hands.forEach((h, i) => { if (!by.has(h.section)) by.set(h.section, []); by.get(h.section).push([h, i]); }); return [...by].map(([s, hs]) => `<section class="csec"><h2>${esc(s)}</h2>${hs.map(([h, i]) => extra ? extra(h, i) : `<div class="hand"><div class="hh"><b>${esc(h.name)}</b><span class="val">${h.concealed ? 'C ' : ''}${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}</p>${example(h)}</div>`).join('')}</section>`).join(''); };
+/* ---------- looking up hands, laid out like the printed card ---------- */
+const FINDS = [...'123456789'].map(n => [n, n, `number ${n}`]).concat([['F', 'Flower', 'flowers'], ['N', 'N', 'North'], ['E', 'E', 'East'], ['W', 'W', 'West'], ['S', 'S', 'South'], ['D', 'Dragon', 'any dragon'], ['0', 'Soap', 'soaps']]);
+const look = { sec: '', want: new Set(), open: new Set(), key: '', card: null };
+const compiled = new WeakMap();
+const compiledCard = c => { if (c.variants) return c; if (!compiled.has(c)) compiled.set(c, compileCard(c)); return compiled.get(c); };
+const uses = (v, w) => v.groups.some(({ k }) => (/[1-9]/.test(w) ? k < 27 && k % 9 + 1 === +w : w === 'D' ? k > 30 && k < 34 : k === { F: 34, N: 27, E: 28, W: 29, S: 30, 0: 33 }[w]));
+function lookup(c, key) {
+  if (look.key !== key) Object.assign(look, { key, sec: '', want: new Set(), open: new Set() });
+  look.card = compiledCard(c);
+  return `<div id="lookup">${lookupBody()}</div>`;
+}
+function lookupBody() {
+  const c = look.card, inGame = !!V?.game && tableRoute(), co = inGame && coach(), near = new Map(co ? co.top.map(m => [m.v.hand, m]) : []);
+  const secs = [...new Set(c.hands.map(h => h.section))], want = [...look.want];
+  const fits = new Set(want.length ? c.variants.filter(v => want.every(w => uses(v, w))).map(v => v.hand) : c.hands.map(h => h.id));
+  const nth = {};
+  const rows = c.hands.map(h => ({ h, n: nth[h.section] = (nth[h.section] || 0) + 1 })).filter(({ h }) => (!look.sec || h.section === look.sec) && fits.has(h.id));
+  const row = ({ h, n }) => {
+    const open = look.open.has(h.id), alts = altsOf(h), m = near.get(h.id), named = !/, line \d+$/.test(h.name), guided = inGame && prefs.guide !== 'off';
+    const more = open ? `<div class="more" id="more${h.id}">${alts.length > 2 ? `<p class="alts">${alts.map((_, i) => `<span>${pattern(h, i)}</span>`).join('')}</p>` : ''}
+      ${guided && m ? `<p class="have">Your tiles</p>${slots(layout(c, m, V.game.hand, V.game.exposures[V.you]))}<button class="btn small" data-act="pin" data-h="${h.id}">${pin === h.id ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : `<p class="have">For example</p>${example(h)}`}
+      <p class="rule">${h.concealed ? 'Concealed: draw every tile yourself, except the last one.' : 'Exposed: you can call discards for its sets of three or more.'}</p></div>` : '';
+    return `<li class="${open ? 'open' : ''}${pin === h.id && inGame ? ' aim' : ''}${guided && !m ? ' out' : ''}"><button type="button" class="ln" data-act="line" data-h="${h.id}" aria-expanded="${open}"><span class="no">${n}</span><span class="body">${pattern(h)}<span class="nt">${named ? `<b>${esc(h.name)}.</b> ` : ''}${h.note ? esc(h.note) : rule({ ...h, concealed: false })}</span></span><span class="pts"><i class="${h.concealed ? 'c' : 'x'}">${h.concealed ? 'C' : 'X'}</i> ${h.value}${guided ? `<small>${m ? `${14 - m.missing} of 14` : 'Out'}</small>` : ''}</span></button>${more}</li>`;
+  };
+  const filtered = look.sec || want.length;
+  return `<div class="finder"><div class="chips" role="group" aria-label="Section">${[['', 'All'], ...secs.map(x => [x, x])].map(([v, l]) => `<button type="button" data-act="sec" data-s="${esc(v)}" aria-pressed="${look.sec === v}">${esc(l)}</button>`).join('')}</div>
+    <p class="q">Find hands that use</p><div class="finds" role="group" aria-label="Find hands that use">${FINDS.map(([v, l, name]) => `<button type="button" data-act="find" data-w="${v}" aria-label="${name}" aria-pressed="${look.want.has(v)}">${l}</button>`).join('')}</div>
+    <p class="count" role="status">${rows.length} of ${c.hands.length} hands${filtered ? ' <button type="button" class="link" data-act="findclear">Show all</button>' : ''}</p></div>
+    ${rows.length ? `<div class="sheetcard">${secs.filter(x => rows.some(r => r.h.section === x)).map(x => `<section><h2>${esc(x)}</h2><ol>${rows.filter(r => r.h.section === x).map(row).join('')}</ol></section>`).join('')}</div>` : '<p class="none">No hand uses all of those together. Try removing one.</p>'}
+    <details class="key"><summary>How to read the card</summary>${LEGEND.replace(' The tiles show one example.', ' X means exposed, so you can call discards for its sets.')}</details>`;
+}
+const relook = focus => { const el = $('#lookup'); if (!el) return; const x = el.querySelector('.chips')?.scrollLeft; el.innerHTML = lookupBody(); el.querySelector('.chips').scrollLeft = x; [...el.querySelectorAll('[data-act]')].find(b => JSON.stringify(b.dataset) === focus)?.focus({ preventScroll: true }); };
 const LEGEND = `<p class="legend">Sets in the same color share a suit. <span class="pat"><span class="sa">222</span> <span class="sa">444</span></span> is one suit, <span class="pat"><span class="sa">222</span> <span class="sb">444</span></span> is two. F is a flower, D a dragon, 0 the soap, and C means concealed. The tiles show one example.</p>`;
 
 /* ---------- cards by year: added by whoever runs the server ---------- */
@@ -253,9 +284,9 @@ function cardPage() {
   const list = shelf(), id = route()[1] || (list.find(c => c.hands.length) || { id: 'practice' }).id, c = list.find(x => x.id === id), on = c ? c.id : 'practice';
   const top = `<nav class="top"><a class="btn ghosty" href="#">Home</a></nav><nav class="chapters" aria-label="Cards">${[...list.map(x => [x.id, x.name]), ['practice', 'Practice card']].map(([i, n]) => `<a href="#card/${i}" class="${i === on ? 'on' : ''}"${i === on ? ' aria-current="page"' : ''}>${esc(n)}</a>`).join('')}</nav>`;
   const play = `<div class="btns tools"><button class="btn main" data-act="playcard" data-c="${on}">Play with this card</button></div>`;
-  if (!c) return `<div class="page cardpage">${top}<h1>Practice card</h1><p class="lead">These hands were made for this game. They work like the hands on a yearly card, so they're good for learning.</p>${play}${LEGEND}<div class="cards">${cardList(practice)}</div></div>`;
+  if (!c) return `<div class="page cardpage">${top}<h1>Practice card</h1><p class="lead">These hands were made for this game. They work like the hands on a yearly card, so they're good for learning.</p>${play}${lookup(practice, 'practice')}</div>`;
   if (!c.hands.length) return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><p class="lead">This card hasn't been added yet. The person who runs this game can add it to the server. Until then, you can play with the practice card.</p></div>`;
-  return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1><p class="lead">${c.hands.length} ${c.hands.length === 1 ? 'line' : 'lines'}.</p>${play}${LEGEND}<div class="cards">${cardList(c)}</div></div>`;
+  return `<div class="page cardpage">${top}<h1>${esc(c.name)}</h1>${play}${lookup(c, c.id)}</div>`;
 }
 
 function tableOpts() {
@@ -466,10 +497,11 @@ const A = {
   sort() { setPref('sort', prefs.sort === 'suit' ? 'hand' : 'suit'); },
   pin(d) { pin = pin === +d.h ? null : +d.h; closeSheet(); render(); },
   goals() { sheet(`<h2>Choose a hand</h2>${LEGEND.replace(' The tiles show one example.', ' Faded tiles are the ones you still need.')}<div class="side in-sheet">${goals(coach())}</div>`, { wide: true }); },
-  fullcard() {
-    const g = V.game, c = g && coach(), by = new Map(c?.top.map(m => [m.v.hand, m]));
-    sheet(`<h2>${esc(card.name || 'Practice card')}</h2>${LEGEND}<div class="cards">${cardList(card, h => { const m = by.get(h.id); return `<div class="hand${pin === h.id ? ' on' : ''}${m ? '' : ' out'}"><div class="hh"><b>${esc(h.name)}</b><span class="val">${h.concealed ? 'C ' : ''}${h.value}</span></div>${pattern(h)}<p class="rule">${rule(h)}</p>${prefs.guide === 'off' ? example(h) : m ? `<p class="have">You have ${14 - m.missing} of 14</p>${slots(layout(card, m, g.hand, g.exposures[V.you]))}<button class="btn small" data-act="pin" data-h="${h.id}">${pin === h.id ? 'Stop aiming for this' : 'Aim for this hand'}</button>` : '<p class="have">Out of reach now</p>'}</div>`; })}</div>`, { wide: true });
-  },
+  fullcard() { sheet(`<h2>${esc(card.name || 'Practice card')}</h2>${lookup(card, 'game' + (V?.cardDef?.id || 'practice'))}`, { wide: true }); },
+  line(d) { const h = +d.h; look.open.has(h) ? look.open.delete(h) : look.open.add(h); relook(JSON.stringify(d)); },
+  sec(d) { look.sec = d.s; relook(JSON.stringify(d)); },
+  find(d) { look.want.has(d.w) ? look.want.delete(d.w) : look.want.add(d.w); relook(JSON.stringify(d)); },
+  findclear() { look.sec = ''; look.want.clear(); relook(JSON.stringify({ act: 'sec', s: '' })); },
   next() { const L = LESSONS[lesson.i]; if (lesson.s < L.steps.length - 1) { lesson = { i: lesson.i, s: lesson.s + 1, pick: [], done: null }; finishIfEnd(); render(); scrollTo(0, 0); } else { markLesson(lesson.i); go('learn/' + (lesson.i + 1)); } },
   back() { if (lesson.s > 0) { lesson = { i: lesson.i, s: lesson.s - 1, pick: [], done: null }; render(); } else go('learn/' + (lesson.i - 1)); },
   quiz(d) {

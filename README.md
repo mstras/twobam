@@ -14,6 +14,7 @@ Two Bam teaches the game, then sits beside you while you play. Practice against 
 - **Play with friends** using a link or a 4-letter code. Computer players fill the empty seats.
 - **No timers.** The game waits for you, and saves itself if you close the page or restart the server.
 - **Easy-to-read tiles** with names and numbers on them, which you can turn off later.
+- **Look up any hand.** The card is laid out like a printed one. Filter it by section or tiles, and tap a line to see it in tiles.
 - **Yearly cards.** Add a card file to your server and everyone can choose it. When a new year's card appears, the game offers it.
 - **Small and private.** One container, no database, no outside services.
 

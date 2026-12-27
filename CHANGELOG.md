@@ -3,6 +3,7 @@
 ## 0.3.0 (2026-12-26)
 
 - Yearly cards are now files in the server's `cards` folder. Players can choose a card but can't add, edit or upload one.
+- A new card view, laid out like the printed card. Filter it by section or by the tiles a hand uses, and tap a line to see it in tiles. During a game it also shows how close you are to each hand.
 - When a new year's card is added, the home page offers it to everyone.
 - Hands can have several versions on one line, joined with "or" as on a printed card, and a short note.
 - Cards typed into 0.1.0 or 0.2.0 are turned into files automatically. Photos added in 0.2.0 are no longer shown.

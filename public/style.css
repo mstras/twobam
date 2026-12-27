@@ -66,8 +66,6 @@ button.t{cursor:pointer;touch-action:manipulation}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;font-weight:650}
 .lead{font-size:18px;max-width:62ch;margin-top:10px}
 .legend{max-width:75ch;margin:10px 0 18px;background:var(--paper);padding:12px 16px;border-radius:10px}
-.cards{columns:320px;column-gap:18px}
-.csec{margin-bottom:18px}.csec h2{padding:8px 0;break-after:avoid}
 .hand,.panel{break-inside:avoid;background:var(--paper);border-radius:10px;padding:12px 14px;margin-bottom:8px;display:grid;gap:4px;justify-items:start}
 .hand.on,.goal.on{box-shadow:0 0 0 3px var(--ink)}.hand.out{opacity:.62}
 .hh{display:flex;justify-content:space-between;gap:10px;width:100%;align-items:baseline}.val{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -142,7 +140,7 @@ button.t{cursor:pointer;touch-action:manipulation}
 @media(max-height:520px) and (min-width:600px){.opp{display:flex;gap:8px;min-height:0}.exps{margin:0}.strip{display:none}.guide{min-height:0;padding:6px 12px}.table{gap:4px}.t.big{--w:50px}.now{width:80px}.table .rack .tiles{--tw:min(44px,calc((100vw - 60px - var(--n)*5px)/var(--n)))}.lip .link{min-height:24px}.bar .btn{min-height:32px}}
 .goal{display:grid;gap:5px;justify-items:start}.side .goal{padding:12px 0;border-bottom:1.5px solid var(--line)}.side .goal.on{padding:12px;border:0;border-radius:10px;margin:2px}
 .side .slots{gap:5px 6px}.side .slots .t{--w:20px}.side .btn{margin-top:4px}
-.side.in-sheet{display:grid;gap:8px;padding:0;background:none;overflow:visible}.in-sheet .slots .t,.cards .slots .t{--w:24px}
+.side.in-sheet{display:grid;gap:8px;padding:0;background:none;overflow:visible}.in-sheet .slots .t,.more .slots .t{--w:24px}
 
 /* sheets */
 #sheet{display:none}#sheet.open{display:grid;position:fixed;inset:0;z-index:10;align-items:end;justify-items:center}
@@ -174,3 +172,25 @@ select{font:inherit;font-weight:650;color:inherit;min-height:44px;border:2px sol
 @media(max-height:660px) and (max-width:599px){.strip .pat{font-size:15px}}
 .strip .goal.on{box-shadow:none}.strip:has(.goal.on){box-shadow:0 0 0 2.5px var(--ink)}
 .pat i{font-style:normal;font-weight:500;color:var(--soft);letter-spacing:0;font-size:.8em}.hand .pat{line-height:1.45}
+
+/* the card, laid out like the printed one */
+.finder{display:grid;gap:8px;margin:4px 0 12px}.finder .q{font-size:16px;margin:4px 0 0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:3px 16px 3px;margin:0 -16px;scrollbar-width:none}
+.chips button,.finds button{border:2px solid var(--ink);background:var(--ivory);border-radius:9px;font-weight:700;min-height:44px;padding:4px 13px;cursor:pointer;white-space:nowrap}
+.finds{display:flex;flex-wrap:wrap;gap:6px}.finds button{min-width:44px;padding:4px 9px}
+.finder [aria-pressed=true]{background:var(--ink);color:#fff}
+.count{font-weight:650;min-height:40px;display:flex;align-items:center;gap:14px}
+.none{background:var(--paper);border-radius:10px;padding:18px}
+.sheetcard{columns:400px;column-gap:14px}
+.sheetcard section{background:var(--paper);border-radius:12px;margin:0 0 14px;padding:4px 0 6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.box .sheetcard section{background:#fff}
+.sheetcard h2{font:400 22px/1.2 Caprasimo,serif;text-align:center;padding:10px 0 6px;break-after:avoid}
+.sheetcard ol{list-style:none;padding:0;margin:0}.sheetcard li{break-inside:avoid;border-top:1.5px solid var(--line)}
+.ln{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;width:100%;text-align:left;border:0;background:none;padding:9px 14px;cursor:pointer;align-items:baseline}
+.ln:focus-visible{outline-offset:-3px}.no{color:var(--soft);font-weight:600;font-size:15px}.body{display:grid;gap:1px}.nt{color:var(--soft);font-size:15px;line-height:1.3}
+.ln .pat{line-height:1.35;font-size:18px}.pts{font-weight:750;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.pts i{font-style:normal}.pts .x{color:var(--coral-d)}.pts small{display:block;font-weight:650;font-size:14px;color:var(--soft)}
+.sheetcard li.open{background:rgb(169 211 204/.28)}.sheetcard li.aim{box-shadow:inset 5px 0 0 var(--coral)}.sheetcard li.out .body{opacity:.6}
+.more{display:grid;gap:7px;justify-items:start;padding:2px 14px 14px 40px}.more .slots .t{--w:27px}.alts{display:grid;gap:2px}.alts .pat{font-size:16px}
+.key summary{padding:12px 0}.box .chips{margin:0 -20px;padding:3px 20px}
+.alt{display:inline-block}
+@media(min-width:760px){.chips{flex-wrap:wrap;margin:0!important;padding:0!important;overflow:visible}}
