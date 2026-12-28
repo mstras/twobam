@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4 (2026-12-28)
+
+- The "At a real table" lesson explains the order of a turn, and the "picking ahead" house rule that some groups use.
+
 ## 0.3.3 (2026-12-27)
 
 - Tiles the guide suggests now have a "Pass" or "Discard" tag. The red dots are gone.
